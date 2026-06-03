@@ -1,0 +1,16 @@
+[submodule "trials-cfdi-captcha"]
+	path = trials-cfdi-captcha
+	url = https://codeup.aliyun.com/61dbcb586112fe9819dabded/trials-cfdi-captcha.git
+	branch = master
+[submodule "trials-spider"]
+	path = trials-spider
+	url = https://codeup.aliyun.com/61dbcb586112fe9819dabded/trials-spider.git
+	branch = develop
+[submodule "trials-web-admin"]
+	path = trials-web-admin
+	url = https://codeup.aliyun.com/61dbcb586112fe9819dabded/trials-web-admin.git
+	branch = develop
+[submodule "trials-web-api"]
+	path = trials-web-api
+	url = https://codeup.aliyun.com/61dbcb586112fe9819dabded/trials-web-api.git
+	branch = develop
