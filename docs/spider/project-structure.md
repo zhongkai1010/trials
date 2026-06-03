@@ -98,10 +98,13 @@ trials-spider 作为 `trials/` monorepo 的子模块，运行时数据（SQLite 
 
 代码中推荐通过 `common.paths.data_dir()` 解析数据目录，避免硬编码绝对路径。MCP SQLite 配置见 monorepo 根目录 `.cursor/mcp.json`（路径相对 `trials/`）。
 
+运行时日志写入本子模块 **`trials-spider/logs/`**（各 app `config.ini` 的 `[log] log_dir` 为 `D:\projects\trials\trials-spider\logs`）。
+
 ```text
 trials/
 ├── data/                  # 共享数据（本仓库 gitignore）
 ├── trials-spider/         # 本子模块
+│   └── logs/              # spider 运行日志（子模块 gitignore）
 ├── docs/spider/
 └── scripts/spider/
 ```
