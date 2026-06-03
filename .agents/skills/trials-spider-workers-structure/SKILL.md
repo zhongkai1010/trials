@@ -9,9 +9,9 @@ description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/
 
 - `apps/region` — 单应用、少量 Worker
 - `apps/cde` — 多 Worker、分页抓取
-- `apps/chictr` / `apps/investigator` / `apps/institution` — 已迁移至 `BaseWorker` + `databse` Repository
+- `apps/chictr` / `apps/investigator` / `apps/institution` — 已迁移至 `BaseWorker` + `database` Repository
 
-数据库读写见 [trials-spider-sqlite](../spider-trials-sqlite/SKILL.md)（`databse` 包，禁止 `apps/*/database/`）。
+数据库读写见 [trials-spider-sqlite](../spider-trials-sqlite/SKILL.md)（`database` 包，禁止 `apps/*/database/`）。
 
 ---
 
@@ -65,7 +65,7 @@ if __name__ == "__main__":
 
 文件自上而下：
 
-1. **imports**（`common.*`、`databse.*`、应用 `utils` 解析模块等）
+1. **imports**（`common.*`、`database.*`、应用 `utils` 解析模块等）
 2. **`@dataclass class XxxConfig`**（继承 `DatabaseConfig` / `BrowserConfig` 等）
 3. **`class XxxWorker(BaseWorker)`** — `SECTION`、`load_config()`、`execute()`、`_execute_steps()` 及静态辅助方法
 
@@ -142,7 +142,7 @@ executor.submit(AcceptWorker._process_page_range, start, end + 1, idx, cfg, targ
 
 ### 6. `apps/<app>/database/` 表 CRUD
 
-一律使用 `databse.repositories.*`（见 sqlite Skill）。
+一律使用 `database.repositories.*`（见 sqlite Skill）。
 
 ---
 
@@ -376,9 +376,9 @@ CDE 等从仓库根以包运行时应写 **`package="apps.cde.workers"`**（完�
 ## 八、应用 main.py 编排
 
 ```python
-import databse.models  # noqa: F401 — 注册 ORM 表
+import database.models  # noqa: F401 — 注册 ORM 表
 
-from databse.base import create_tables, init_db
+from database.base import create_tables, init_db
 from workers import ParserWorker, ScraperWorker, ...
 
 _WORKER_CLASSES = [ScraperWorker, ParserWorker, ...]
@@ -445,7 +445,7 @@ from utils.parser_details import parse_from_html
 | 并发 | `XxxWorker._process_xxx` 静态方法 + `run_thread_pool` |
 | 步骤 | `with self.step(n, desc)` |
 | 返回 | `make_result` / `empty_result` |
-| 数据库 | `databse.repositories`，无 `apps/*/database` |
+| 数据库 | `database.repositories`，无 `apps/*/database` |
 | 注册 | `workers/__init__.py` 映射与 `__all__` 已更新 |
 | 应用 main | `_WORKER_CLASSES` 已加入新 Worker |
 

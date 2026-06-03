@@ -40,7 +40,7 @@ trials/
 │   │   ├── synchronize/    # 数据同步到 MySQL
 │   │   └── medicool/       # 辅助工具
 │   ├── common/             # 公共模块（浏览器、日志、HTTP 等）
-│   ├── databse/            # ORM 模型与数据仓库层
+│   ├── database/            # ORM 模型与数据仓库层
 │   │   ├── models/         # 数据表模型
 │   │   ├── repositories/   # 查询/写入仓库
 │   │   └── setup/          # 数据库迁移与注册

@@ -4,15 +4,15 @@
 
 本项目的 ORM 框架基于 **SQLAlchemy 2.0**，模型定义采用声明式映射（`DeclarativeBase`）。
 
-所有 ORM 模型位于 `databse/models/` 目录下，按业务域分文件存放，统一在
-`databse/models/__init__.py` 中导出。
+所有 ORM 模型位于 `database/models/` 目录下，按业务域分文件存放，统一在
+`database/models/__init__.py` 中导出。
 
 ---
 
 ## 目录结构
 
 ```
-databse/
+database/
 ├── __init__.py              # 包入口（空导出自定义）
 ├── base.py                  # 引擎/会话工厂/声明式基类/工具函数
 └── models/
@@ -33,7 +33,7 @@ databse/
 ### 1. 初始化引擎
 
 ```python
-from databse.base import init_db
+from database.base import init_db
 
 # 方式 A：直接指定数据库路径
 init_db(db_path="D:/projects/trials/data/spider-cde-trial.db")
@@ -47,7 +47,7 @@ init_db(config_path=Path("apps/cde_trial/config.ini"), section="database")
 ### 2. 创建表（首次运行）
 
 ```python
-from databse.base import init_db, create_tables
+from database.base import init_db, create_tables
 
 init_db(db_path="...")
 create_tables()  # 基于所有 Base 子类自动建表
@@ -60,8 +60,8 @@ create_tables()  # 基于所有 Base 子类自动建表
 
 ```python
 from sqlalchemy import select
-from databse.base import SessionLocal
-from databse.models import CdeTrial
+from database.base import SessionLocal
+from database.models import CdeTrial
 
 with SessionLocal() as session:
     # 查询
@@ -80,7 +80,7 @@ with SessionLocal() as session:
 ### 4. 写入
 
 ```python
-from databse.models import CdeTrialDrug
+from database.models import CdeTrialDrug
 
 with SessionLocal() as session:
     new_drug = CdeTrialDrug(
@@ -118,7 +118,7 @@ with SessionLocal() as session:
 ### 7. 关闭引擎（程序退出时可选）
 
 ```python
-from databse.base import dispose_engine
+from database.base import dispose_engine
 
 dispose_engine()
 ```
@@ -132,8 +132,8 @@ dispose_engine()
 ```python
 import asyncio
 from sqlalchemy import select
-from databse.base import AsyncSessionLocal
-from databse.models import CdeTrial
+from database.base import AsyncSessionLocal
+from database.models import CdeTrial
 
 async def main():
     async with AsyncSessionLocal() as session:
@@ -205,7 +205,7 @@ with Session(engine1) as s1, Session(engine2) as s2:
 
 ### 原则
 
-1. **以 ORM 模型为唯一真相源** — 所有表结构调整先在 `databse/models/` 中修改模型定义，
+1. **以 ORM 模型为唯一真相源** — 所有表结构调整先在 `database/models/` 中修改模型定义，
    然后编写迁移脚本执行 DDL。
 2. **`create_tables()` 仅创建新表** — SQLAlchemy 的 `create_all()` 不会修改已存在的表结构。
 3. **迁移脚本独立于业务代码** — 每个迁移脚本是独立的 `.py` 文件，存放在
@@ -268,15 +268,15 @@ if __name__ == "__main__":
 **不**需要迁移脚本 —— 直接用 ORM 创建：
 
 ```python
-from databse.base import init_db, create_tables
-from databse.models import NewModel  # 确保 import 了模型
+from database.base import init_db, create_tables
+from database.models import NewModel  # 确保 import 了模型
 
 init_db(db_path="D:/projects/trials/data/spider-cde.db")
 create_tables()  # 自动创建所有不存在的表
 ```
 
-> 前提：已在 `databse/models/` 中定义 `NewModel`，
-> 并在 `databse/models/__init__.py` 中导出。
+> 前提：已在 `database/models/` 中定义 `NewModel`，
+> 并在 `database/models/__init__.py` 中导出。
 
 #### 新增列
 
@@ -532,7 +532,7 @@ if cursor.fetchone()[0] == 0:
 
 | 步骤            | 操作                                                                      |
 | --------------- | ------------------------------------------------------------------------- |
-| 1. 修改模型     | 在 `databse/models/cde.py` 中添加/修改字段定义                            |
+| 1. 修改模型     | 在 `database/models/cde.py` 中添加/修改字段定义                            |
 | 2. 生成迁移脚本 | 编写 `scripts/spider/migrations/migration_xxx.py`，用三步法或 `ALTER TABLE` 同步 |
 | 3. 执行迁移     | `python scripts/spider/migrations/migration_xxx.py`                              |
 | 4. 验证         | 用 SQLite CLI 或 `sqlite3` 检查表结构：`.schema cde_chemical_drug`        |

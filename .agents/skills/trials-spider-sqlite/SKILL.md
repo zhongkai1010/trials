@@ -1,11 +1,11 @@
 ---
 name: trials-spider-sqlite
-description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、ORM Model、Repository、Session 管理、Worker 中通过 databse 包访问数据库。设计表、编写数据库相关代码或查询 SQLite 时应先参考此技能。
+description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、ORM Model、Repository、Session 管理、Worker 中通过 database 包访问数据库。设计表、编写数据库相关代码或查询 SQLite 时应先参考此技能。
 ---
 
 # trials-spider 数据库操作规范
 
-本项目使用 **SQLAlchemy ORM + Repository 模式**，所有业务代码通过 **`databse/`** 包操作数据库（注意目录名为 `databse`，非 `database`）。
+本项目使用 **SQLAlchemy ORM + Repository 模式**，所有业务代码通过 **`database/`** 包操作数据库（注意目录名为 `database`，非 `database`）。
 
 开发调试时优先使用 **MCP SQLite** 工具；正式业务逻辑一律走 **Model + Repository**，禁止在 Worker 中写裸 SQL 或维护 `apps/*/database/` 模块。
 
@@ -17,7 +17,7 @@ description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、OR
 |------|------|
 | 临时查表、改字段、验证 SQL | MCP：`list_tables` / `describe_table` / `read_query` / `write_query` |
 | 应用主库读写 | `init_db` + `get_session_local()()` 或 `session_scope` + `XxxRepository` |
-| 新建表 | `databse/models/` 建 Model → `databse/repositories/` 建 Repository → `main.py` 中 `create_tables()` |
+| 新建表 | `database/models/` 建 Model → `database/repositories/` 建 Repository → `main.py` 中 `create_tables()` |
 | 已废弃 | `apps/*/database/`、`common.sqlite.SQLiteClient`、`create_database_connection` 等旧接口 |
 
 ---
@@ -61,14 +61,14 @@ write_query("UPDATE ctr_trials SET is_download = 1 WHERE id = 1")
 
 - 临时查询/改数 → MCP
 - 业务流程内持久化 → Repository
-- MCP 上的 DDL/DML 是临时的；表结构最终须同步到 `databse/models/`
+- MCP 上的 DDL/DML 是临时的；表结构最终须同步到 `database/models/`
 
 ---
 
-## 二、目录结构（`databse/`）
+## 二、目录结构（`database/`）
 
 ```
-databse/
+database/
 ├── base.py              # init_db、get_session_local、session_scope、create_tables、Base
 ├── model_registry.py    # 库文件 basename → models 子模块；create_tables 仅建对应表
 ├── models/              # ORM Model，按数据源分文件（region.py、cde.py、chictr.py …）
@@ -78,11 +78,11 @@ databse/
     └── __init__.py      # 导出各 Repository
 ```
 
-**禁止**在 `apps/<app>/database/` 新增或恢复 CRUD；已迁移的应用只保留 `databse` 层。
+**禁止**在 `apps/<app>/database/` 新增或恢复 CRUD；已迁移的应用只保留 `database` 层。
 
 ---
 
-## 三、ORM Model（`databse/models/`）
+## 三、ORM Model（`database/models/`）
 
 ### 模板
 
@@ -93,7 +93,7 @@ from __future__ import annotations
 
 from sqlalchemy import Column, DateTime, Integer, String, func
 
-from databse.base import Base
+from database.base import Base
 
 
 class RegionCountryCode(Base):
@@ -112,7 +112,7 @@ class RegionCountryCode(Base):
 
 ### 必须遵守
 
-1. 继承 `databse.base.Base`，设置 `__tablename__`
+1. 继承 `database.base.Base`，设置 `__tablename__`
 2. **每个 `Column` 必须有 `comment`**（中文说明）
 3. **字段顺序**：主键 → 核心业务字段 → 状态/标志位 → 审计字段
 4. **审计字段**（放在表末尾，新建表标配）：
@@ -123,7 +123,7 @@ class RegionCountryCode(Base):
 
 ### 注册 Model
 
-新建 Model 后，在 `databse/models/__init__.py` 中**导入并加入 `__all__`**，并在 `databse/model_registry.py` 的 `DB_BASENAME_TO_MODULES` 中登记库文件映射。  
+新建 Model 后，在 `database/models/__init__.py` 中**导入并加入 `__all__`**，并在 `database/model_registry.py` 的 `DB_BASENAME_TO_MODULES` 中登记库文件映射。  
 `init_db(db_path=...)` + `create_tables()` 只会创建**当前库**对应 models 文件中的表，不会在 `spider-ctr.db` 里误建 CDE/region 表。
 
 | 库文件 | models 模块 |
@@ -137,7 +137,7 @@ class RegionCountryCode(Base):
 
 ---
 
-## 四、Repository（`databse/repositories/`）
+## 四、Repository（`database/repositories/`）
 
 **一个表对应一个文件**，类名 = Model 名 + `Repository` 后缀，文件名 = 表名（蛇形）。
 
@@ -153,8 +153,8 @@ class RegionCountryCode(Base):
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from databse.models import CTRTrial
-from databse.repositories.base import BaseRepository
+from database.models import CTRTrial
+from database.repositories.base import BaseRepository
 
 
 class CTRTrialsRepository(BaseRepository[CTRTrial]):
@@ -189,16 +189,16 @@ class CTRTrialsRepository(BaseRepository[CTRTrial]):
 
 基类不够用再新增具名方法（`get_xxx`、`list_xxx`、`count_xxx`），方法名应表达查询意图。
 
-新增 Repository 后，在 `databse/repositories/__init__.py` 中导入并导出。
+新增 Repository 后，在 `database/repositories/__init__.py` 中导入并导出。
 
 ---
 
-## 五、Session 管理（`databse/base.py`）
+## 五、Session 管理（`database/base.py`）
 
 ### 应用主库（单库、Worker 主流程）
 
 ```python
-from databse.base import init_db, get_session_local, create_tables
+from database.base import init_db, get_session_local, create_tables
 
 # main.py
 init_db(db_path=db_cfg.database_path)
@@ -212,14 +212,14 @@ with get_session_local()() as session:
     session.commit()  # 若 Repository 内未 commit
 ```
 
-**不要**在模块顶层 `from databse.base import SessionLocal` 后直接使用——须用 **`get_session_local()()`** 在运行时获取（避免未 `init_db` 时为 `None`）。
+**不要**在模块顶层 `from database.base import SessionLocal` 后直接使用——须用 **`get_session_local()()`** 在运行时获取（避免未 `init_db` 时为 `None`）。
 
 ### 多库 / 外部库路径（CDE、CTR 等）
 
 使用 **`session_scope(db_path)`**：为指定路径创建独立引擎与会话，不污染全局 `init_db` 状态，适合 investigator 等跨库读写。
 
 ```python
-from databse.base import session_scope
+from database.base import session_scope
 
 with session_scope(cfg.ctr_db_path) as session:
     repo = CTRTrialsInvestigatorsRepository(session)
@@ -232,8 +232,8 @@ with session_scope(cfg.ctr_db_path) as session:
 
 ```python
 init_db(db_path=":memory:")
-import databse.models  # noqa: F401
-from databse.base import create_tables
+import database.models  # noqa: F401
+from database.base import create_tables
 
 create_tables()
 with get_session_local()() as session:
@@ -247,8 +247,8 @@ with get_session_local()() as session:
 
 ```python
 from common.exceptions import DatabaseError
-from databse.base import init_db, get_session_local
-from databse.repositories.ctr_trials import CTRTrialsRepository
+from database.base import init_db, get_session_local
+from database.repositories.ctr_trials import CTRTrialsRepository
 
 
 def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
@@ -289,10 +289,10 @@ def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
 ## 八、修改表结构检查清单
 
 1. MCP：`describe_table` / `read_query` 验证
-2. `databse/models/<source>.py` 更新 `Column`
-3. `databse/repositories/<table>.py` 补充查询/写入方法
-4. `databse/models/__init__.py`、`repositories/__init__.py` 注册导出
-5. 相关应用 `main.py` 确认 `import databse.models` + `create_tables()`
+2. `database/models/<source>.py` 更新 `Column`
+3. `database/repositories/<table>.py` 补充查询/写入方法
+4. `database/models/__init__.py`、`repositories/__init__.py` 注册导出
+5. 相关应用 `main.py` 确认 `import database.models` + `create_tables()`
 
 ---
 
@@ -300,7 +300,7 @@ def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
 
 | 禁止 | 应使用 |
 |------|--------|
-| `apps/*/database/db.py` 及表级 CRUD 模块 | `databse/repositories/*` |
+| `apps/*/database/db.py` 及表级 CRUD 模块 | `database/repositories/*` |
 | `common.sqlite.SQLiteClient`（新业务） | `init_db` + Repository |
 | Worker 内裸 SQL | Repository 方法 |
 | 模块级绑定 `SessionLocal` | `get_session_local()()` 或 `session_scope` |
@@ -313,8 +313,8 @@ def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
 在 trials-spider 中涉及以下任务时启用本 Skill：
 
 - 设计或修改 SQLite 表结构
-- 新增/修改 `databse/models`、`databse/repositories`
+- 新增/修改 `database/models`、`database/repositories`
 - Worker、`tests/` 中的数据库读写
 - Cursor 会话内通过 MCP 查询或临时改库
 
-目标：全仓库统一走 **`databse` ORM + Repository**，MCP 仅用于调试与验证，避免回退到已删除的 `apps/*/database` 与旧 SQLite 客户端。
+目标：全仓库统一走 **`database` ORM + Repository**，MCP 仅用于调试与验证，避免回退到已删除的 `apps/*/database` 与旧 SQLite 客户端。

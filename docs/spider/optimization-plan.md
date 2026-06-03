@@ -55,14 +55,14 @@ class BaseWorker:
 
 **问题**：当前直接使用 `SQLiteClient`，与项目其他模块技术栈不一致
 
-**方案**：将所有 `database/cde_*.py` 迁移至 `databse/repositories/`
+**方案**：将所有 `database/cde_*.py` 迁移至 `database/repositories/`
 
 | 状态    | 迁移对象                                                                       |
 | :---- | :------------------------------------------------------------------------- |
 | ✅ 已完成 | `CDEAcceptRepository`, `CDEAcceptReviewRepository`, `CDEDefaultRepository` |
 | ⬜ 待迁移 | 剩余 10 个 Repository                                                         |
 
-**参考**：[databse/repositories/cde\_accept.py](file:///d:/projects/trials-spider/databse/repositories/cde_accept.py)
+**参考**：[database/repositories/cde\_accept.py](file:///d:/projects/trials-spider/database/repositories/cde_accept.py)
 
 ***
 
