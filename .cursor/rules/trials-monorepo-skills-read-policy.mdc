@@ -1,0 +1,11 @@
+---
+description: Monorepo Skills 阅读策略：仅在任务与子库 description 明确相关时读取对应 SKILL.md
+alwaysApply: true
+---
+
+# Skills 阅读策略（trials monorepo）
+
+- **默认**：每个技能只 `Read` 其 **`SKILL.md`**，不把已删除的 `reference.md` / `examples.md` 当作必读依赖。
+- **范围**：根据路径或任务选择对应子库技能（如 `trials-spider/**` → `trials-spider-*` 技能）。
+- **深度场景**（用户显式要求全量巡检、迁移对照时）：再按需打开源码、脚本或 git 历史。
+- **同一会话**：已读且无变更的技能不要重复读取；无关技能内容不得展开到响应中。
