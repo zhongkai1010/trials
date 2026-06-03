@@ -5,7 +5,7 @@
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "trials-spider\\data\\spider-cde-trial.db"
+        "data\\spider-cde-trial.db"
       ]
     },
     "mcp-sqlite-spider-ctr": {
@@ -13,7 +13,7 @@
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "trials-spider\\data\\spider-ctr.db"
+        "data\\spider-ctr.db"
       ]
     },
     "mcp-sqlite-spider-cfdi": {
@@ -21,7 +21,7 @@
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "trials-spider\\data\\spider-cfdi.db"
+        "data\\spider-cfdi.db"
       ]
     },
     "mcp-sqlite-trials-spider": {
@@ -29,7 +29,7 @@
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "trials-spider\\data\\trials-spider.db"
+        "data\\trials-spider.db"
       ]
     },
     "mcp-sqlite-spider-region": {
@@ -37,7 +37,7 @@
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "trials-spider\\data\\spider-region.db"
+        "data\\spider-region.db"
       ]
     },
     "mcp-sqlite-spider-cde": {
@@ -45,7 +45,7 @@
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "trials-spider\\data\\spider-cde.db"
+        "data\\spider-cde.db"
       ]
     },
     "mcp-mysql-web-db": {

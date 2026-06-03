@@ -146,10 +146,10 @@ def main() -> int:
         help="trials-spider 主库路径（默认 data/trials-spider.db）",
     )
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[3] / "trials-spider"
+    data_root = Path(__file__).resolve().parents[3] / "data"
     db_path = Path(args.db)
     if not db_path.is_absolute():
-        db_path = root / db_path
+        db_path = data_root / db_path
     try:
         migrate(db_path)
     except Exception as exc:

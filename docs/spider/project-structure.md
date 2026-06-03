@@ -56,6 +56,7 @@ trials-spider/
 │       ├── workers/       # 数据处理 workers (5个)
 │       └── ...
 ├── common/                # 公共模块
+│   ├── paths.py           # monorepo 根目录与 data/ 路径解析
 │   ├── address.py         # 地址处理工具
 │   ├── address_region.py  # 地区地址处理
 │   ├── address_types.py   # 地址类型定义
@@ -85,6 +86,26 @@ trials-spider/
 └── tests/                 # 测试代码（待完善）
 ```
 
+## 📂 Monorepo 共享数据目录
+
+trials-spider 作为 `trials/` monorepo 的子模块，运行时数据（SQLite 库、抓取 HTML/JSON 等）统一放在 **monorepo 根目录** `trials/data/`（已在父仓库 `.gitignore` 中忽略）。
+
+| 路径 | 说明 |
+| ---- | ---- |
+| `trials/data/*.db` | 各数据源 SQLite 库（如 `spider-cde.db`、`trials-spider.db`） |
+| `trials/data/cde/`、`cfdi/`、`ctr/` 等 | 各 app 抓取产物目录 |
+| `trials/data/region_*` | 行政区划等标准化数据 |
+
+代码中推荐通过 `common.paths.data_dir()` 解析数据目录，避免硬编码绝对路径。MCP SQLite 配置见 monorepo 根目录 `.cursor/mcp.json`（路径相对 `trials/`）。
+
+```text
+trials/
+├── data/                  # 共享数据（本仓库 gitignore）
+├── trials-spider/         # 本子模块
+├── docs/spider/
+└── scripts/spider/
+```
+
 ## 📋 项目特点
 
 - ✅ 核心代码模块化（`apps/`、`common/`）
@@ -110,10 +131,11 @@ trials-spider/
 
 ## �📅 更新记录
 
-最后更新：2026 年 5 月 11 日
+最后更新：2026 年 6 月 3 日
 
 **更新内容**：
 
+- 补充 monorepo 共享数据目录 `trials/data/` 说明
 - 与项目实际目录结构保持同步
 - 更新 apps/ 目录下的应用模块结构（cde、cde_trial、cfdi、chictr、institution、investigator、region）
 - 更新 common/ 目录下的公共模块文件（新增 address.py、address_region.py、address_types.py、json_utils.py、mysql.py）

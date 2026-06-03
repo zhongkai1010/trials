@@ -86,7 +86,7 @@ python -m venv .venv
 **激活成功后**，命令行提示符前会显示 `(.venv)`：
 
 ```
-(.venv) D:\projects\trials-spider>
+(.venv) D:\projects\trials\trials-spider>
 ```
 
 ### 4. 安装项目依赖

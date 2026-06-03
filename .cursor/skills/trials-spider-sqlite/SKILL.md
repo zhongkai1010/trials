@@ -34,9 +34,10 @@ description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、OR
 | `mcp-sqlite-spider-cde-trial` | CDE 临床试验详情库 |
 | `mcp-sqlite-spider-cfdi` | CFDI 库 |
 | `mcp-sqlite-spider-ctr` | ChiCTR 库 |
-| `mcp-sqlite-spider-trials` | 综合 trials 库 |
+| `mcp-sqlite-spider-region` | 行政区划库 |
+| `mcp-sqlite-trials-spider` | 综合 trials 库 |
 
-（以项目 `.cursor/mcp.json` 实际配置为准；调用前阅读对应 MCP 工具的 schema。）
+SQLite 文件位于 monorepo 根目录 `trials/data/`（见 `.cursor/mcp.json`）。
 
 ### 常用方法
 

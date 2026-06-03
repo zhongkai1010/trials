@@ -36,7 +36,7 @@ databse/
 from databse.base import init_db
 
 # 方式 A：直接指定数据库路径
-init_db(db_path="D:/projects/trials-spider/data/spider-cde-trial.db")
+init_db(db_path="D:/projects/trials/data/spider-cde-trial.db")
 
 # 方式 B：从配置文件的 [database] 节点读取
 init_db(config_path=Path("apps/cde_trial/config.ini"), section="database")
@@ -155,7 +155,7 @@ asyncio.run(main())
 
 ```python
 # === CDE Trial ===
-init_db(db_path="D:/projects/trials-spider/data/spider-cde-trial.db")
+init_db(db_path="D:/projects/trials/data/spider-cde-trial.db")
 # 此时 SessionLocal 连接的是 spider-cde-trial.db
 
 with SessionLocal() as session:
@@ -163,7 +163,7 @@ with SessionLocal() as session:
     print("CDE Trial 记录数:", trials)
 
 # === CFDI ===
-init_db(db_path="D:/projects/trials-spider/data/spider-cfdi.db")
+init_db(db_path="D:/projects/trials/data/spider-cfdi.db")
 with SessionLocal() as session:
     insts = session.query(CfdiInstitution).count()
     print("CFDI 机构数:", insts)
@@ -229,7 +229,7 @@ import sys
 from pathlib import Path
 
 
-DB_PATH = "D:/projects/trials-spider/data/spider-cde.db"
+DB_PATH = "D:/projects/trials/data/spider-cde.db"
 
 
 def migrate():
@@ -271,7 +271,7 @@ if __name__ == "__main__":
 from databse.base import init_db, create_tables
 from databse.models import NewModel  # 确保 import 了模型
 
-init_db(db_path="D:/projects/trials-spider/data/spider-cde.db")
+init_db(db_path="D:/projects/trials/data/spider-cde.db")
 create_tables()  # 自动创建所有不存在的表
 ```
 
@@ -370,7 +370,7 @@ migration_20260520_add_is_downloaded_to_cde_chemical_drug.py
 import sqlite3
 from pathlib import Path
 
-DB_PATH = "D:/projects/trials-spider/data/spider-cde.db"
+DB_PATH = "D:/projects/trials/data/spider-cde.db"
 TABLE = "cde_chemical_drug"
 
 
