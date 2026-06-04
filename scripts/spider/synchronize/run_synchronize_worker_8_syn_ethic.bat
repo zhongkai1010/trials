@@ -3,5 +3,5 @@ setlocal
 cd /d "%~dp0../../../trials-spider"
 set "PYTHONPATH=%CD%"
 cd "apps\synchronize"
-python -m workers.8_syn_ethic.main %*
+python "workers/8_syn_ethic/run.py" %*
 endlocal

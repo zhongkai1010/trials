@@ -2,5 +2,5 @@
 setlocal
 cd /d "%~dp0../../../trials-spider"
 set "PYTHONPATH=%CD%;%CD%\apps\company"
-python -m workers.9_group_merge.main %*
+python "workers/9_group_merge/run.py" %*
 endlocal

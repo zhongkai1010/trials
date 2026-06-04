@@ -3,5 +3,5 @@ setlocal
 cd /d "%~dp0../../../trials-spider"
 set "PYTHONPATH=%CD%"
 cd "apps\region"
-python -m workers.3_xzqh_mca.main %*
+python "workers/3_xzqh_mca/run.py" %*
 endlocal

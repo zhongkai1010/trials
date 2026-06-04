@@ -3,6 +3,6 @@ setlocal
 cd /d "%~dp0../../../trials-spider"
 set "PYTHONPATH=%CD%"
 cd "apps\region"
-python -m workers.5_generate.main %*
+python "workers/5_generate/run.py" %*
 endlocal
 
