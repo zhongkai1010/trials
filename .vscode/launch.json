@@ -2,17 +2,18 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "spider: institution 9_cn_match",
-      "type": "python",
+      "name": "trials-web-api",
+      "type": "debugpy",
       "request": "launch",
-      "module": "workers.9_cn_match.main",
-      "cwd": "${workspaceFolder}/trials-spider/apps/institution",
-      "python": "${workspaceFolder}/trials-spider/.venv/Scripts/python.exe",
+      "module": "uvicorn",
+      "args": ["app.main:app", "--host", "0.0.0.0", "--port", "8000"],
+      "cwd": "${workspaceFolder}/trials-web-api",
       "env": {
-        "PYTHONPATH": "${workspaceFolder}/trials-spider"
+        "PYTHONPATH": "${workspaceFolder}/trials-web-api"
       },
+      "envFile": "${workspaceFolder}/trials-web-api/.env",
       "console": "integratedTerminal",
-      "justMyCode": true
+      "justMyCode": false
     }
   ]
 }
