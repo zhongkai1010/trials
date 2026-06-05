@@ -1,5 +1,12 @@
 {
   "mcpServers": {
+    "excel": {
+      "command": "uvx",
+      "args": [
+        "excel-mcp-server",
+        "stdio"
+      ]
+    },
     "mcp-sqlite-spider-cde-trial": {
       "command": "uvx",
       "args": [
