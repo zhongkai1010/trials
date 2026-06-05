@@ -1,0 +1,6 @@
+@echo off
+setlocal
+cd /d "%~dp0../../../trials-spider"
+set "PYTHONPATH=%CD%;%CD%\apps\ethic"
+python "apps/ethic/workers/8_group_merge/run.py" %*
+endlocal
