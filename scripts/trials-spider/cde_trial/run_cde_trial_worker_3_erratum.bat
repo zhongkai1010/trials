@@ -3,6 +3,7 @@ setlocal
 cd /d "%~dp0../../../trials-spider"
 set "PYTHONPATH=%CD%"
 cd "apps\cde_trial"
-python -m workers.erratum %*
+set "PYTHONPATH=%PYTHONPATH%;%CD%"
+python "workers/3_erratum/run.py" %*
 endlocal
 

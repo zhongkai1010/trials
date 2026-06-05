@@ -3,5 +3,6 @@ setlocal
 cd /d "%~dp0../../../trials-spider"
 set "PYTHONPATH=%CD%"
 cd "apps\chictr"
-python -m workers.parser %*
+set "PYTHONPATH=%PYTHONPATH%;%CD%"
+python "workers/3_parser/run.py" %*
 endlocal

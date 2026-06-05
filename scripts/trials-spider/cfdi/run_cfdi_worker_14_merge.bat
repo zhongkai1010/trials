@@ -3,5 +3,6 @@ setlocal
 cd /d "%~dp0../../../trials-spider"
 set "PYTHONPATH=%CD%"
 cd "apps\cfdi"
-python -m workers.merge %*
+set "PYTHONPATH=%PYTHONPATH%;%CD%"
+python "workers/14_merge/run.py" %*
 endlocal

@@ -3,5 +3,6 @@ setlocal
 cd /d "%~dp0../../../trials-spider"
 set "PYTHONPATH=%CD%"
 cd "apps\cfdi"
-python -m workers.geocoder %*
+set "PYTHONPATH=%PYTHONPATH%;%CD%"
+python "workers/10_geocoder/run.py" %*
 endlocal

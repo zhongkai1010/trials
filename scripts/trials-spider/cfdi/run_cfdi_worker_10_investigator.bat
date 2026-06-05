@@ -3,5 +3,6 @@ setlocal
 cd /d "%~dp0../../../trials-spider"
 set "PYTHONPATH=%CD%"
 cd "apps\cfdi"
-python -m workers.investigator %*
+set "PYTHONPATH=%PYTHONPATH%;%CD%"
+python "workers/11_investigator/run.py" %*
 endlocal
