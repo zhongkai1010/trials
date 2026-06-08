@@ -1,13 +1,17 @@
 ---
 name: trials-spider-sqlite
-description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、ORM Model、Repository、Session 管理、Worker 中通过 database 包访问数据库。设计表、编写数据库相关代码或查询 SQLite 时应先参考此技能。
+description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、Session 管理、Worker 中通过 database 包访问数据库。设计表或编写数据库相关代码时应先参考此技能与 rules/trials-spider 下的 Model/Repository 规范。
 ---
 
 # trials-spider 数据库操作规范
 
-本项目使用 **SQLAlchemy ORM + Repository 模式**，所有业务代码通过 **`database/`** 包操作数据库（注意目录名为 `database`，非 `database`）。
+本项目使用 **SQLAlchemy ORM + Repository 模式**，所有业务代码通过 **`database/`** 包操作数据库。
 
 开发调试时优先使用 **MCP SQLite** 工具；正式业务逻辑一律走 **Model + Repository**，禁止在 Worker 中写裸 SQL 或维护 `apps/*/database/` 模块。
+
+> Model 与 Repository 的编写规范已提取为 Rules，见：
+> - `.trae/rules/trials-spider/database-models.md`
+> - `.trae/rules/trials-spider/database-repositories.md`
 
 ---
 
@@ -69,61 +73,22 @@ write_query("UPDATE ctr_trials SET is_download = 1 WHERE id = 1")
 
 ```
 database/
-├── base.py              # init_db、get_session_local、session_scope、create_tables、Base
-├── model_registry.py    # 库文件 basename → models 子模块；create_tables 仅建对应表
-├── models/              # ORM Model，按数据源分文件（region.py、cde.py、chictr.py …）
-│   └── __init__.py      # 统一导出 Model（业务 import 用）
-└── repositories/        # 一表一文件，封装查询与写入
-    ├── base.py          # BaseRepository 泛型基类
-    └── __init__.py      # 导出各 Repository
+├── model.py            # BaseModel 声明式基类
+├── base.py             # init_db、get_session_local、session_scope、create_tables
+├── model_registry.py   # 库文件 basename → models 子模块；create_tables 仅建对应表
+├── models/             # ORM Model，按数据源分文件（region.py、cde.py、chictr.py …）
+│   └── __init__.py     # 统一导出 Model（业务 import 用）
+└── repositories/       # 一表一文件，封装查询与写入
+    ├── base.py         # BaseRepository 泛型基类
+    └── __init__.py     # 导出各 Repository
 ```
 
 **禁止**在 `apps/<app>/database/` 新增或恢复 CRUD；已迁移的应用只保留 `database` 层。
 
 ---
 
-## 三、ORM Model（`database/models/`）
+## 三、库文件与 models 模块映射
 
-### 模板
-
-```python
-"""trials-spider model file"""
-
-from __future__ import annotations
-
-from sqlalchemy import Column, DateTime, Integer, String, func
-
-from database.base import Base
-
-
-class RegionCountryCode(Base):
-    """国家/地区代码表"""
-
-    __tablename__ = "region_country_code"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    name_zh = Column(String, comment="中文简称")
-    name_en = Column(String, comment="英文名称")
-    iso2 = Column(String, comment="ISO 3166-1 alpha-2")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
-```
-
-### 必须遵守
-
-1. 继承 `database.base.Base`，设置 `__tablename__`
-2. **每个 `Column` 必须有 `comment`**（中文说明）
-3. **字段顺序**：主键 → 核心业务字段 → 状态/标志位 → 审计字段
-4. **审计字段**（放在表末尾，新建表标配）：
-   - `id`（自增主键）
-   - `is_sync`（如业务需要同步标记）
-   - `created_at`、`updated_at`（`server_default=func.current_timestamp()`）
-5. 类文档字符串说明表的业务含义
-
-### 注册 Model
-
-新建 Model 后，在 `database/models/__init__.py` 中**导入并加入 `__all__`**，并在 `database/model_registry.py` 的 `DB_BASENAME_TO_MODULES` 中登记库文件映射。  
 `init_db(db_path=...)` + `create_tables()` 只会创建**当前库**对应 models 文件中的表，不会在 `spider-ctr.db` 里误建 CDE/region 表。
 
 | 库文件 | models 模块 |
@@ -137,63 +102,7 @@ class RegionCountryCode(Base):
 
 ---
 
-## 四、Repository（`database/repositories/`）
-
-**一个表对应一个文件**，类名 = Model 名 + `Repository` 后缀，文件名 = 表名（蛇形）。
-
-| 表名 | Model | Repository |
-|------|-------|------------|
-| `region_country_code` | `RegionCountryCode` | `RegionCountryCodeRepository` |
-| `ctr_trials` | `CTRTrial` | `CTRTrialsRepository` |
-
-### 模板
-
-```python
-"""ctr_trials — Repository"""
-
-from typing import Any, Dict, List, Optional, Tuple
-
-from database.models import CTRTrial
-from database.repositories.base import BaseRepository
-
-
-class CTRTrialsRepository(BaseRepository[CTRTrial]):
-    model = CTRTrial
-
-    def get_by_registration_number(self, reg_no: str) -> Optional[CTRTrial]:
-        return self.get_or_none(registration_number=reg_no)
-
-    def upsert_many(self, rows: List[Dict[str, Any]]) -> Tuple[int, int]:
-        """按业务唯一键批量 upsert。
-
-        Args:
-            rows: 字典列表。
-
-        Returns:
-            (新增条数, 更新条数)
-        """
-        # 实现业务 upsert；需要时 session.commit()
-        ...
-```
-
-### 基类常用方法（`BaseRepository`）
-
-| 方法 | 说明 |
-|------|------|
-| `get_by_id` / `get_or_none` / `exists` | 单条查询 |
-| `count` / `count_all` | 统计 |
-| `list_all` / `list_by` | 分页列表 |
-| `create` / `create_batch` | 新增 |
-| `update` / `delete` / `delete_by_id` | 更新与删除 |
-| `upsert` / `batch_upsert` | 按主键或业务唯一键 upsert |
-
-基类不够用再新增具名方法（`get_xxx`、`list_xxx`、`count_xxx`），方法名应表达查询意图。
-
-新增 Repository 后，在 `database/repositories/__init__.py` 中导入并导出。
-
----
-
-## 五、Session 管理（`database/base.py`）
+## 四、Session 管理
 
 ### 应用主库（单库、Worker 主流程）
 
@@ -243,7 +152,7 @@ with get_session_local()() as session:
 
 ---
 
-## 六、Worker 中的标准用法
+## 五、Worker 中的标准用法
 
 ```python
 from common.exceptions import DatabaseError
@@ -277,26 +186,17 @@ def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
 
 ---
 
-## 七、建表与字段设计
-
-1. **字段分组顺序**：主键 → 业务主键/名称 → 分类与关联 → 补充信息 → 状态标志 → `created_at` / `updated_at`
-2. **UPDATE** 时 Repository 内应更新 `updated_at`（或依赖 ORM/onupdate 策略，与现有表保持一致）
-3. **改已有表结构**：MCP 验证 → 改 Model → 改 Repository → 必要时数据迁移（`ALTER` 或建新表拷贝）
-4. 已有历史表字段顺序不必强行重排；**新建表**按上述顺序设计
-
----
-
-## 八、修改表结构检查清单
+## 六、修改表结构检查清单
 
 1. MCP：`describe_table` / `read_query` 验证
-2. `database/models/<source>.py` 更新 `Column`
-3. `database/repositories/<table>.py` 补充查询/写入方法
+2. `database/models/<source>.py` 更新 `Column`（遵循 `database-models.md` Rule）
+3. `database/repositories/<table>.py` 补充查询/写入方法（遵循 `database-repositories.md` Rule）
 4. `database/models/__init__.py`、`repositories/__init__.py` 注册导出
 5. 相关应用 `main.py` 确认 `import database.models` + `create_tables()`
 
 ---
 
-## 九、关键禁止项
+## 七、关键禁止项
 
 | 禁止 | 应使用 |
 |------|--------|
@@ -312,9 +212,9 @@ def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
 
 在 trials-spider 中涉及以下任务时启用本 Skill：
 
-- 设计或修改 SQLite 表结构
-- 新增/修改 `database/models`、`database/repositories`
-- Worker、`tests/` 中的数据库读写
-- Cursor 会话内通过 MCP 查询或临时改库
+- 调试 SQLite 数据（MCP）
+- Session 管理与多库访问
+- Worker 中的数据库读写模式
+- 表结构修改流程
 
-目标：全仓库统一走 **`database` ORM + Repository**，MCP 仅用于调试与验证，避免回退到已删除的 `apps/*/database` 与旧 SQLite 客户端。
+Model 与 Repository 的详细编写规范请参考 Rules 目录下的 `.trae/rules/trials-spider/database-models.md` 和 `.trae/rules/trials-spider/database-repositories.md`。

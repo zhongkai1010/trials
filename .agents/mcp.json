@@ -2,65 +2,67 @@
   "mcpServers": {
     "excel": {
       "command": "uvx",
-      "args": [
-        "excel-mcp-server",
-        "stdio"
-      ]
+      "args": ["excel-mcp-server", "stdio"]
     },
     "mcp-sqlite-spider-cde-trial": {
       "command": "uvx",
-      "args": [
-        "mcp-server-sqlite",
-        "--db-path",
-        "data\\spider-cde-trial.db"
-      ]
+      "args": ["mcp-server-sqlite", "--db-path", "data\\spider-cde-trial.db"]
     },
     "mcp-sqlite-spider-ctr": {
       "command": "uvx",
-      "args": [
-        "mcp-server-sqlite",
-        "--db-path",
-        "data\\spider-ctr.db"
-      ]
+      "args": ["mcp-server-sqlite", "--db-path", "data\\spider-ctr.db"]
     },
     "mcp-sqlite-spider-cfdi": {
       "command": "uvx",
-      "args": [
-        "mcp-server-sqlite",
-        "--db-path",
-        "data\\spider-cfdi.db"
-      ]
+      "args": ["mcp-server-sqlite", "--db-path", "data\\spider-cfdi.db"]
     },
-    "mcp-sqlite-trials-spider": {
+    "mcp-sqlite-trials-spider-institution": {
       "command": "uvx",
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "data\\trials-spider.db"
+        "data\\trials-spider-institution.db"
+      ]
+    },
+    "mcp-sqlite-trials-spider-drug": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\trials-spider-drug.db"]
+    },
+    "mcp-sqlite-trials-spider-company": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "data\\trials-spider-company.db"
+      ]
+    },
+    "mcp-sqlite-trials-spider-ethic-committee": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "data\\trials-spider-ethic-committee.db"
+      ]
+    },
+    "mcp-sqlite-trials-spider-investigator": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "data\\trials-spider-investigator.db"
       ]
     },
     "mcp-sqlite-spider-region": {
       "command": "uvx",
-      "args": [
-        "mcp-server-sqlite",
-        "--db-path",
-        "data\\spider-region.db"
-      ]
+      "args": ["mcp-server-sqlite", "--db-path", "data\\spider-region.db"]
     },
     "mcp-sqlite-spider-cde": {
       "command": "uvx",
-      "args": [
-        "mcp-server-sqlite",
-        "--db-path",
-        "data\\spider-cde.db"
-      ]
+      "args": ["mcp-server-sqlite", "--db-path", "data\\spider-cde.db"]
     },
     "mcp-mysql-web-db": {
       "command": "npx",
-      "args": [
-        "-y",
-        "@benborla29/mcp-server-mysql"
-      ],
+      "args": ["-y", "@benborla29/mcp-server-mysql"],
       "env": {
         "MYSQL_HOST": "127.0.0.1",
         "MYSQL_PORT": "33061",

@@ -3,7 +3,7 @@
 用法（在项目根目录）::
 
     python scripts/spider/company/migrate_trials_company_name_unique_key.py
-    python scripts/spider/company/migrate_trials_company_name_unique_key.py --db data/trials-spider.db
+    python scripts/spider/company/migrate_trials_company_name_unique_key.py --db data/trials-spider-company.db
 
 迁移前请备份数据库。同一 (third_party_id, source) 多行时保留 id 最大的一条。
 """
@@ -58,7 +58,9 @@ def migrate(db_path: Path) -> None:
             """
         ).fetchone()[0]
         if dup_count:
-            print(f"发现 {dup_count} 组 (third_party_id, source) 重复，将保留每组 id 最大行")
+            print(
+                f"发现 {dup_count} 组 (third_party_id, source) 重复，将保留每组 id 最大行"
+            )
 
         conn.execute("PRAGMA foreign_keys=OFF")
         conn.execute(
@@ -107,7 +109,9 @@ def migrate(db_path: Path) -> None:
         old_count = conn.execute(f"SELECT COUNT(*) FROM {TABLE}").fetchone()[0]
         new_count = conn.execute(f"SELECT COUNT(*) FROM {TABLE_NEW}").fetchone()[0]
         if old_count != new_count:
-            print(f"警告: 迁前行数 {old_count}，迁后 {new_count}（去重删除 {old_count - new_count} 行）")
+            print(
+                f"警告: 迁前行数 {old_count}，迁后 {new_count}（去重删除 {old_count - new_count} 行）"
+            )
 
         conn.execute(f"DROP TABLE {TABLE}")
         conn.execute(f"ALTER TABLE {TABLE_NEW} RENAME TO {TABLE}")
@@ -142,8 +146,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="迁移 trials_company_name 唯一键")
     parser.add_argument(
         "--db",
-        default="data/trials-spider.db",
-        help="trials-spider 主库路径（默认 data/trials-spider.db）",
+        default="data/trials-spider-company.db",
+        help="trials-spider 企业库路径（默认 data/trials-spider-company.db）",
     )
     args = parser.parse_args()
     data_root = Path(__file__).resolve().parents[3] / "data"

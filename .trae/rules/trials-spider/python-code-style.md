@@ -1,11 +1,6 @@
----
-name: trials-spider-python-code-style
-description: 约束 trials-spider 的 Python 代码风格规范（文档字符串、参数说明、region 分块与扁平化控制流）。
----
+# trials-spider Python 代码编写规范
 
-# trials-spider Python 代码规范 Skill
-
-用于约束该仓库中 Python 工具函数/模块的代码写法，重点提升可读性与一致性。
+本项目 Python 工具函数/模块的代码写法规范，重点提升可读性与一致性。
 
 ## 必须遵守
 
@@ -23,7 +18,7 @@ description: 约束 trials-spider 的 Python 代码风格规范（文档字符�
      - `# endregion`
    - 每个 region 的第一句要说明该步骤的目标/输入/输出（简短即可）。
 
-4. return 表达式保持“可读的最后一步”
+4. return 表达式保持"可读的最后一步"
    - 返回值计算建议分两步：先算 `result`（或关键中间变量），最后统一 `return result.strip()` / `return result`。
    - `return` 行不建议直接套一长串嵌套调用，除非该调用本身非常短且语义明确。
 
@@ -35,7 +30,7 @@ description: 约束 trials-spider 的 Python 代码风格规范（文档字符�
      - **含义合并**：互斥条件可写成 `if a: ... elif b: ... else: ...`，避免 `if a:` 下再写 `if b:`。
    - **辅助函数**：当一段逻辑需要多步校验或多层判断才能得出结论时，**抽到私有辅助函数**（模块级 `_do_xxx` / `_parse_xxx` 或短小闭包），在辅助函数内部可用早返回 flatten 嵌套；主流程只保留一次函数调用与简单分支。
    - **命名**：辅助函数名应说明意图（例如 `_apply_standard_match`、`_region_fallback_stats`），避免 `_helper1` 这类无信息名称。
-   - **边界**：不要为了“零嵌套”强行把无关逻辑拆散；通常 **主流程一层 + 私有函数内可再用早返回** 即可。
+   - **边界**：不要为了"零嵌套"强行把无关逻辑拆散；通常 **主流程一层 + 私有函数内可再用早返回** 即可。
 
 ## 参考写法（示例）
 
@@ -104,6 +99,6 @@ def _region_fallback_stats(...) -> tuple[bool, Literal["updated", "skipped"]]:
 ```
 
 ## 适用范围
-- `apps/institution/utils/name_*.py` 等“名称清洗/规范化工具”类文件
+- `apps/institution/utils/name_*.py` 等"名称清洗/规范化工具"类文件
 - 其它需要统一代码可读性的 Python 工具函数/模块
-
+- `database/repositories/` 和 `database/models/` 中的方法参考各自规范
