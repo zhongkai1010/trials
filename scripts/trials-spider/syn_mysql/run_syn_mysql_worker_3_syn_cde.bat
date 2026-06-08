@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0../../../trials-spider"
 set "PYTHONPATH=%CD%"
-cd "apps\synchronize"
+cd "apps\syn_mysql"
 set "PYTHONPATH=%PYTHONPATH%;%CD%"
-python "workers/8_syn_ethic/run.py" %*
+python "workers/3_syn_cde/run.py" %*
 endlocal

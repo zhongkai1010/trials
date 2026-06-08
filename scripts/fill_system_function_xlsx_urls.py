@@ -19,16 +19,16 @@ PAGE_COL = 3
 
 # 表名 -> 菜单 seed_key（无独立菜单的表指向承载页）
 TABLENAME_TO_SEED_KEY: dict[str, str] = {
-    "trials_standard_institution": "trials_institution_list",
+    "trials_institution": "trials_institution_list",
     "trials_institution_name": "trials_institution_name",
     "trials_institution_similarity": "trials_institution_similarity",
-    "trials_standard_investigator": "trials_investigator_list",
+    "trials_investigator": "trials_investigator_list",
     "trials_investigator_name": "trials_investigator_name",
-    "trials_standard_ethic_committee": "trials_ethic_committee_standard",
+    "trials_ethic_committee": "trials_ethic_committee_list",
     "trials_ethic_committee_approval": "trials_ethic_committee_approval",
-    "trials_standard_company": "trials_company_standard",
+    "trials_company": "trials_company_standard",
     "trials_company_name": "trials_company_name",
-    "trials_standard_drug": "trials_drug_standard",
+    "trials_drug": "trials_drug_standard",
     "trials_drug_name": "trials_drug_name",
     "cde_accept": "cde_accept",
     "cde_accept_review": "cde_accept_review",

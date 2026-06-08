@@ -26,7 +26,7 @@ SKIP_COLUMN_LABEL = {"复选框", "selection", "ID"}  # ID 可选保留，见各
 
 # 强制按 Vue/规范刷新（机构三页等）
 FORCE_TABLES = {
-    "trials_standard_institution",
+    "trials_institution",
     "trials_institution_name",
     "trials_institution_similarity",
 }
@@ -45,17 +45,17 @@ MANUAL_UI: dict[str, tuple[list[str], list[str]]] = {}
 
 # 各页「关键字」模糊检索覆盖的字段（系统管理模块不在此列，不强制关键字）
 KEYWORD_FIELDS: dict[str, str] = {
-    "trials_standard_institution": "机构名称/清洗名/别名/地址",
+    "trials_institution": "机构名称/清洗名/别名/地址",
     "trials_institution_name": "机构名称/清洗名/地址",
     "trials_institution_similarity": "来源机构/目标机构/第三方ID",
-    "trials_standard_investigator": "研究者名称/机构名称/别名/地址",
+    "trials_investigator": "研究者名称/机构名称/别名/地址",
     "trials_investigator_name": "研究者姓名/机构名称/清洗名/地址",
-    "trials_standard_ethic_committee": "委员会名称/别名/地址",
+    "trials_ethic_committee": "委员会名称/别名/地址",
     "trials_ethic_committee_approval": "委员会名称/批件号/第三方ID",
-    "trials_standard_company": "企业名称/别名/地址",
+    "trials_company": "企业名称/别名/地址",
     "trials_company_name": "企业名称/事件摘要/地址",
     "trials_drug_name": "药品名称/清洗后名称/企业名称",
-    "trials_standard_drug": "药品名称/清洗后名称/别名",
+    "trials_drug": "药品名称/清洗后名称/别名",
     "cde_accept": "受理号/药品名称/企业名称",
     "cde_accept_review": "受理号/药品名称/企业名称",
     "cde_review_new": "受理号/药品名称/企业名称",
@@ -110,7 +110,7 @@ def _init_manual_ui() -> None:
 
     # —— 机构（与 trials-institution Vue 对齐）——
     m(
-        "trials_standard_institution",
+        "trials_institution",
         [
             "序号",
             "标准机构名称",
@@ -200,7 +200,7 @@ def _init_manual_ui() -> None:
 
     # —— 研究者 ——
     m(
-        "trials_standard_investigator",
+        "trials_investigator",
         [
             "序号",
             "标准名称",
@@ -255,7 +255,7 @@ def _init_manual_ui() -> None:
 
     # —— 伦理 ——
     m(
-        "trials_standard_ethic_committee",
+        "trials_ethic_committee",
         [
             "序号",
             "伦理委员会名称",
@@ -302,7 +302,7 @@ def _init_manual_ui() -> None:
 
     # —— 企业 / 药品 ——
     m(
-        "trials_standard_company",
+        "trials_company",
         [
             "序号",
             "企业名称",
@@ -378,7 +378,7 @@ def _init_manual_ui() -> None:
         ],
     )
     m(
-        "trials_standard_drug",
+        "trials_drug",
         [
             "序号",
             "药品名称",

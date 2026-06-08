@@ -20,8 +20,8 @@ WRAP = Alignment(wrap_text=True, vertical="top", horizontal="left")
 
 # 已人工细化过的表：不覆盖工具栏/操作列，仅补备注（若为空）
 PRESERVE_TOOLBAR_ACTION = {
-    "trials_standard_institution",
-    "trials_standard_investigator",
+    "trials_institution",
+    "trials_investigator",
 }
 
 
@@ -240,7 +240,7 @@ def _region_ref(name: str) -> dict[str, str]:
 # 表名 -> {toolbar, action, remark}
 PAGE_UI: dict[str, dict[str, str]] = {
     # —— 机构（行 2、5 保留原工具栏/操作列，此处供备注兜底）——
-    "trials_standard_institution": {
+    "trials_institution": {
         "remark": _remark_multiselect(
             " 前两项行操作外显，别名/重置/删除在「更多」。"
             "标准机构名称列点击打开重置弹窗；清洗名列点击打开别名弹窗。默认每页 20 条。"
@@ -248,19 +248,19 @@ PAGE_UI: dict[str, dict[str, str]] = {
     },
     "trials_institution_name": _name_mapping("机构"),
     "trials_institution_similarity": _similarity("机构"),
-    "trials_standard_investigator": {
+    "trials_investigator": {
         "remark": _remark_multiselect(
             " 与标准机构类似：支持新增、机构名变动后的全量/批量匹配、批量删除。"
             "「查看试验」可列出该研究者参与的登记项目（规划关联 CDE/ChiCTR）。"
         ),
     },
     "trials_investigator_name": _name_mapping("研究者"),
-    "trials_standard_ethic_committee": _master_standard("伦理委员会", merge=False),
+    "trials_ethic_committee": _master_standard("伦理委员会", merge=False),
     "trials_ethic_committee_approval": _name_mapping("伦理批件", trial_detail=False),
-    "trials_standard_company": _master_standard("企业", merge=True, match=True),
+    "trials_company": _master_standard("企业", merge=True, match=True),
     "trials_company_name": _name_mapping("企业", trial_detail=False),
     "trials_drug_name": _name_mapping("药品", trial_detail=False),
-    "trials_standard_drug": _master_standard("药品", merge=False, match=True),
+    "trials_drug": _master_standard("药品", merge=False, match=True),
     # —— CDE 公示 ——
     "cde_accept": _cde_public("受理品种"),
     "cde_accept_review": _cde_public("审评进度"),
