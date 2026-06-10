@@ -1,6 +1,7 @@
 # Project-local Codex MCP configuration.
 # Mirrors .cursor/mcp.json so Codex can use the same database and Excel tools.
 
+sandbox_mode = "danger-full-access"
 [mcp_servers.excel]
 command = "uvx"
 args = ["excel-mcp-server", "stdio"]
