@@ -1,0 +1,62 @@
+{
+  "mcpServers": {
+    "excel": {
+      "command": "uvx",
+      "args": ["excel-mcp-server", "stdio"]
+    },
+    "mcp-sqlite-spider-cde-trial": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\spider-cde-trial.db"]
+    },
+    "mcp-sqlite-spider-ctr": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\spider-ctr.db"]
+    },
+    "mcp-sqlite-spider-cfdi": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\spider-cfdi.db"]
+    },
+    "mcp-sqlite-trials-spider-institution": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\trials-spider-institution.db"]
+    },
+    "mcp-sqlite-trials-spider-drug": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\trials-spider-drug.db"]
+    },
+    "mcp-sqlite-trials-spider-company": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\trials-spider-company.db"]
+    },
+    "mcp-sqlite-trials-spider-ethic-committee": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\trials-spider-ethic-committee.db"]
+    },
+    "mcp-sqlite-trials-spider-investigator": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\trials-spider-investigator.db"]
+    },
+    "mcp-sqlite-spider-region": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\spider-region.db"]
+    },
+    "mcp-sqlite-spider-cde": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "data\\spider-cde.db"]
+    },
+    "mcp-mysql-web-db": {
+      "command": "npx",
+      "args": ["-y", "@benborla29/mcp-server-mysql"],
+      "env": {
+        "MYSQL_HOST": "${MYSQL_HOST}",
+        "MYSQL_PORT": "${MYSQL_PORT}",
+        "MYSQL_USER": "${MYSQL_USER}",
+        "MYSQL_PASS": "${MYSQL_PASS}",
+        "MYSQL_DB": "${MYSQL_DB}",
+        "ALLOW_INSERT_OPERATION": "false",
+        "ALLOW_UPDATE_OPERATION": "false",
+        "ALLOW_DELETE_OPERATION": "false"
+      }
+    }
+  }
+}

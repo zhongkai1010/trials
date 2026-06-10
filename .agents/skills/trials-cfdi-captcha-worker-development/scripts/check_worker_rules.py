@@ -86,7 +86,7 @@ def _check_no_nested_defs_in_worker(path: Path) -> list[str]:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             errors.append(
                 f"{path}:{node.lineno}: 禁止在 worker 内嵌套定义函数 {node.name!r}，"
-                f"请改为模块级以下划线开头的辅助函数，见 .cursor/skills/trials-cfdi-captcha-worker-development/SKILL.md"
+                f"请改为模块级以下划线开头的辅助函数，见 .agents/skills/trials-cfdi-captcha-worker-development/SKILL.md"
             )
     return errors
 
@@ -135,7 +135,7 @@ def _check_step_log_style(path: Path) -> list[str]:
             if pat.search(text):
                 errors.append(
                     f"{path}: 步骤日志不符合规范（匹配 {pat.pattern!r}），应使用 "
-                    f"log_step / log_step_detail，见 .cursor/skills/trials-cfdi-captcha-worker-development/SKILL.md"
+                    f"log_step / log_step_detail，见 .agents/skills/trials-cfdi-captcha-worker-development/SKILL.md"
                 )
                 break
     return errors

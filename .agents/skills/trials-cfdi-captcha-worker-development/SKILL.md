@@ -71,9 +71,9 @@ description: 统一 src/workers 下脚本结构。每个文件仅暴露一个对
 ## Skill 脚本
 
 - 规则巡检脚本放在 skill 目录下：
-  - `.cursor/skills/trials-cfdi-captcha-worker-development/scripts/check_worker_rules.py`
+  - `.agents/skills/trials-cfdi-captcha-worker-development/scripts/check_worker_rules.py`
 - 运行命令：
-  - `python .cursor/skills/trials-cfdi-captcha-worker-development/scripts/check_worker_rules.py`（在项目根目录执行）
+  - `python .agents/skills/trials-cfdi-captcha-worker-development/scripts/check_worker_rules.py`（在项目根目录执行）
 
 ## 自检清单
 

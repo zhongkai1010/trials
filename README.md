@@ -83,17 +83,17 @@ trials/
 
 基于 Playwright 的多站点爬虫框架，采集 CDE、CFDI、ChiCTR 等平台的临床试验数据，存入 SQLite（离线库），再通过 `synchronize/` 模块同步到 MySQL（在线服务库）。
 
-- [项目结构](spider/project-structure.md)
-- [安装与运行](spider/install-and-run.md)
-- [数据库表结构](spider/database/)
-- [优化方案](spider/optimization-plan.md)
+- [项目结构](docs/trials-spider/project-structure.md)
+- [安装与运行](docs/trials-spider/install-and-run.md)
+- [数据库表结构](docs/trials-spider/database/)
+- [优化方案](docs/trials-spider/optimization-plan.md)
 
 ### trials-web-api
 
 基于 FastAPI 的 RESTful API，提供用户认证（JWT）、角色权限（RBAC）、系统配置、各业务模块的查询接口。使用 Alembic 管理 MySQL 迁移。
 
-- [项目结构](web-api/project-structure.md)
-- [Alembic 迁移指南](web-api/guide-alembic-migrations.md)
+- [项目结构](docs/trials-web-api/project-structure.md)
+- [Alembic 迁移指南](docs/trials-web-api/guide-alembic-migrations.md)
 
 ### trials-web-admin
 
@@ -103,9 +103,9 @@ trials/
 
 YOLO 目标检测 + PaddleOCR 文字识别流水线，专门针对 CFDI 图形验证码的自动识别。包含数据下载、标注、训练、验证、切图全流程。
 
-- [Conda 环境配置](cfdi-captcha/setup-conda.md)
-- [YOLO 训练](cfdi-captcha/ml-yolo.md)
-- [PaddleOCR 使用](cfdi-captcha/ocr-paddleocr-usage.md)
+- [Conda 环境配置](docs/trials-cfdi-captcha/setup-conda.md)
+- [YOLO 训练](docs/trials-cfdi-captcha/ml-yolo.md)
+- [PaddleOCR 使用](docs/trials-cfdi-captcha/ocr-paddleocr-usage.md)
 
 ---
 

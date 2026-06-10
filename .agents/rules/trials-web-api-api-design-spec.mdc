@@ -1,12 +1,13 @@
 ---
-description: [trials-web-api] 本仓库 HTTP/API 契约（与 .cursor/skills/trials-web-api-api-design-spec 对齐）；含 GET 查询与响应字段命名一致、分页 sort 归一等落地约定。
+description: [trials-web-api] 本仓库 HTTP/API 契约摘要；完整流程见 .agents/skills/trials-web-api-api-design-spec。
 globs: trials-web-api/**/*
 alwaysApply: false
 ---
 
 # API 设计规则（本仓库）
 
-与 `.cursor/skills/trials-web-api-api-design-spec/SKILL.md` 一致；以下为**已在代码中落实**的补充约定，新改或扩展管理端等接口时必须遵守。
+本 Rule 只保留自动匹配时需要提醒的硬约束；完整接口设计流程见
+`.agents/skills/trials-web-api-api-design-spec/SKILL.md`。
 
 ## 路径与参数
 
@@ -65,4 +66,4 @@ alwaysApply: false
 - [ ] 响应 `Read`/详情 DTO 字段在 Swagger 中可见中文（字段带 **`description`**，不仅 `title`）。
 - [ ] 新增/修改接口返回体已使用明确响应 DTO（禁止 `ApiResult[dict]` 作为最终契约）。
 
-更细的接口形态表见 `.cursor/skills/trials-web-api-api-design-spec/SKILL.md`。
+更细的接口形态表见 `.agents/skills/trials-web-api-api-design-spec/SKILL.md`。

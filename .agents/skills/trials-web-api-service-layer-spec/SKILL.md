@@ -53,4 +53,4 @@ description: Service 用例校验与编排；多步骤用 # region；对外函�
 3. 评审：标出「仅 CRUD 抛错、Service 未校验」的对外入口。
 4. 改 Service 时优先做“SQL 下沉”：先补 CRUD 函数，再把 Service 中直写 SQL 替换为 CRUD 调用，最后保持步骤注释完整。
 
-相关：[fastapi-structure-guard](../fastapi-structure-guard/SKILL.md)、[api-design-spec](../api-design-spec/SKILL.md)、[logging-observability-spec](../logging-observability-spec/SKILL.md)、[python-coding-guard](../python-coding-guard/SKILL.md)。
+相关：[trials-web-api-fastapi-structure-guard](../trials-web-api-fastapi-structure-guard/SKILL.md)、[trials-web-api-api-design-spec](../trials-web-api-api-design-spec/SKILL.md)、[trials-web-api-logging-observability-spec](../trials-web-api-logging-observability-spec/SKILL.md)。

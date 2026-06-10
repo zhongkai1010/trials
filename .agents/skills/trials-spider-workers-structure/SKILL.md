@@ -11,7 +11,7 @@ description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/
 - `apps/cde` — 多 Worker、分页抓取
 - `apps/chictr` / `apps/investigator` / `apps/institution` — 已迁移至 `BaseWorker` + `database` Repository
 
-数据库读写见 [trials-spider-sqlite](../spider-trials-sqlite/SKILL.md)（`database` 包，禁止 `apps/*/database/`）。
+数据库读写见 [trials-spider-sqlite](../trials-spider-sqlite/SKILL.md)（`database` 包，禁止 `apps/*/database/`）。
 
 ---
 
@@ -70,6 +70,12 @@ if __name__ == "__main__":
 3. **`class XxxWorker(BaseWorker)`** — `SECTION`、`load_config()`、`execute()`、`_execute_steps()` 及静态辅助方法
 
 `run.py` 中**只有一个 Worker 类**（不要另起 `_XxxPageTask` 等独立类）。
+
+### 中文注释与审查说明
+
+修改 `apps/*/workers/*/run.py` 时，模块 docstring、类 docstring、函数 docstring、`with self.step(...)` 步骤描述、日志文本、`# region` 标题和普通注释默认使用中文；除非第三方 API、固定英文术语或协议字段要求英文，不要无故把原有中文说明改成英文。
+
+关键调用前必须添加 `#` 单行中文注释，说明业务意图、性能原因或风险边界，尤其是跨库读写、id-window/keyset 分页、批量提交、写锁、重试、跳过人工记录、统计口径、清洗规则分支等审查重点。注释应解释“为什么这样做 / 这一段负责什么业务”，不要只翻译下一行代码。
 
 ### `__init__.py`（worker 子包）
 
@@ -430,7 +436,7 @@ from utils.parser_details import parse_from_html
 - `execute()` 捕获 `STEP_ABORT_EXCEPTIONS` 返回 `empty_result()`
 - 多线程 future 异常由 `run_thread_pool` 记入 `error` 计数
 
-日志格式详见 [trials-spider-logging](../spider-trials-logging/SKILL.md)。
+日志格式沿用 `common.worker` / `BaseWorker` 的现有输出风格；若项目后续新增独立日志 Skill，再在此处补充链接。
 
 ---
 
@@ -444,6 +450,7 @@ from utils.parser_details import parse_from_html
 | 配置 | `load_config()` 内联，无 `_load_xxx_config` |
 | 并发 | `XxxWorker._process_xxx` 静态方法 + `run_thread_pool` |
 | 步骤 | `with self.step(n, desc)` |
+| 中文说明 | docstring、步骤、日志、注释默认中文；关键逻辑前有 `#` 单行中文注释 |
 | 返回 | `make_result` / `empty_result` |
 | 数据库 | `database.repositories`，无 `apps/*/database` |
 | 注册 | `workers/__init__.py` 映射与 `__all__` 已更新 |

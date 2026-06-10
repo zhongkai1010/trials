@@ -7,7 +7,8 @@ description: 查库优先 MCP（app.db）；改表 Code First：models→base �
 
 ## MCP
 
-- 优先用 `.cursor/mcp.json` 中数据库 MCP；本项目 SQLite 多为 `mcp-sqlite-trials-web-api`（`app.db`）。
+- 优先用当前客户端已加载的数据库 MCP；本项目 Agent 示例配置见 `.agents/mcp.json`。
+- 若当前会话没有暴露对应 MCP 工具，先确认客户端实际读取的 MCP 配置位置，再决定是否补配置。
 
 ## 改 `app.db` 表结构（强制顺序）
 
@@ -37,6 +38,6 @@ description: 查库优先 MCP（app.db）；改表 Code First：models→base �
 
 - [ ] 模型已保存；新表含公共三字段  
 - [ ] `base.py` 已导入  
-- [ ] 与 [database-design-spec](../database-design-spec/SKILL.md) 一致  
+- [ ] 与 [trials-web-api-database-design-spec](../trials-web-api-database-design-spec/SKILL.md) 一致  
 
 表结构设计细则见 **database-design-spec**。

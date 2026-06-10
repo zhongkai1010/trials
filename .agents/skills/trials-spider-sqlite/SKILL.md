@@ -9,9 +9,9 @@ description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、Se
 
 开发调试时优先使用 **MCP SQLite** 工具；正式业务逻辑一律走 **Model + Repository**，禁止在 Worker 中写裸 SQL 或维护 `apps/*/database/` 模块。
 
-> Model 与 Repository 的编写规范已提取为 Rules，见：
-> - `.trae/rules/trials-spider/database-models.md`
-> - `.trae/rules/trials-spider/database-repositories.md`
+> 表字段顺序与 Python 结构化规范已提取为 Rules，见：
+> - `.agents/rules/trials-spider-sqlite-fields.mdc`
+> - `.agents/rules/trials-spider-python-style.mdc`
 
 ---
 
@@ -39,9 +39,13 @@ description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、Se
 | `mcp-sqlite-spider-cfdi` | CFDI 库 |
 | `mcp-sqlite-spider-ctr` | ChiCTR 库 |
 | `mcp-sqlite-spider-region` | 行政区划库 |
-| `mcp-sqlite-trials-spider` | 综合 trials 库 |
+| `mcp-sqlite-trials-spider-institution` | 机构库 |
+| `mcp-sqlite-trials-spider-investigator` | 研究者库 |
+| `mcp-sqlite-trials-spider-drug` | 药品库 |
+| `mcp-sqlite-trials-spider-company` | 企业库 |
+| `mcp-sqlite-trials-spider-ethic-committee` | 伦理委员会库 |
 
-SQLite 文件位于 monorepo 根目录 `trials/data/`（见 `.cursor/mcp.json`）。
+SQLite 文件位于 monorepo 根目录 `data/`（见 `.agents/mcp.json`）。
 
 ### 常用方法
 
@@ -217,4 +221,4 @@ def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
 - Worker 中的数据库读写模式
 - 表结构修改流程
 
-Model 与 Repository 的详细编写规范请参考 Rules 目录下的 `.trae/rules/trials-spider/database-models.md` 和 `.trae/rules/trials-spider/database-repositories.md`。
+表字段顺序参考 `.agents/rules/trials-spider-sqlite-fields.mdc`；Python 结构化与函数拆分参考 `.agents/rules/trials-spider-python-style.mdc`。

@@ -42,7 +42,7 @@ description: HTTP 契约：业务参数不放 Path；GET 四参；响应 Read �
 
 - `ApiResult`：`code`（0 成功）、`message`、`data`；分页 `PageResult`：`list`、`count`。
 - 字段名默认 **驼峰** 输出；Schema `alias_generator` + `populate_by_name` 与项目一致。
-- **Read/详情 DTO**：Swagger 对嵌套属性主要展示 `description`；字段须带 **`Field(..., description="…")`**（可与 `title` 同文），勿仅写 `title`（详见 monorepo 根目录 `.cursor/rules/trials-web-api-api-design-spec.mdc`）。
+- **Read/详情 DTO**：Swagger 对嵌套属性主要展示 `description`；字段须带 **`Field(..., description="…")`**（可与 `title` 同文），勿仅写 `title`（摘要见 `.agents/rules/trials-web-api-api-design-spec.mdc`）。
 
 ## 7. FastAPI 提示
 
@@ -59,4 +59,4 @@ description: HTTP 契约：业务参数不放 Path；GET 四参；响应 Read �
 - [ ] 批量 `id_list` 有长度上限
 - [ ] 响应 Read/详情字段带 `description`，Swagger 可见中文
 
-分层目录见 [fastapi-structure-guard](../fastapi-structure-guard/SKILL.md)；Python/docstring 见 [python-coding-guard](../python-coding-guard/SKILL.md)。
+分层目录见 [trials-web-api-fastapi-structure-guard](../trials-web-api-fastapi-structure-guard/SKILL.md)。

@@ -28,7 +28,7 @@ description: FastAPI 分层：app/api、schemas、crud、services、models、cor
 2. `services/`：跨表、事务边界、第三方；路由**优先**调 Service；与项目约定一致的薄 CRUD 直调可保留。  
 3. `models` / `schemas` / `crud` 职责不混放；`base.py` 须导入 ORM 供迁移。  
 4. 测试代码只在 `tests/`。  
-5. Service/CRUD 细则：[service-layer-spec](../service-layer-spec/SKILL.md)；接口 URL：[api-design-spec](../api-design-spec/SKILL.md)。
+5. Service/CRUD 细则：[trials-web-api-service-layer-spec](../trials-web-api-service-layer-spec/SKILL.md)；接口 URL：[trials-web-api-api-design-spec](../trials-web-api-api-design-spec/SKILL.md)。
 
 ## Depends
 
