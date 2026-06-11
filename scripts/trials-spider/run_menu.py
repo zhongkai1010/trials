@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import ctypes
@@ -14,7 +15,11 @@ from typing import TypeVar
 SCRIPT_ROOT = Path(__file__).resolve().parent
 SCRIPT_SUFFIXES = {".bat", ".cmd", ".py"}
 EXCLUDED_NAMES = {"run_menu.py"}
+MENU_COLUMNS = 3
+MENU_COLUMN_GAP = 2
+INDEX_LABEL_WIDTH = 6  # "[NNN] " 的可见宽度
 T = TypeVar("T")
+_ANSI_ESCAPE = re.compile(r"\033\[[0-9;]*m")
 
 
 class Color:
@@ -60,10 +65,6 @@ def main() -> int:
             return 0
 
         _run_script(selected)
-
-        if not _confirm_continue():
-            print(_paint("已退出。", Color.GRAY))
-            return 0
 
 
 def _discover_scripts() -> list[ScriptItem]:
@@ -128,17 +129,6 @@ def _run_script(item: ScriptItem) -> None:
         print(_paint(f"脚本执行结束，退出码: {completed.returncode}", Color.RED))
 
 
-def _confirm_continue() -> bool:
-    """询问是否继续执行其他脚本。"""
-    while True:
-        choice = input(_paint("是否继续选择并执行其他脚本？[Y/n]: ", Color.BOLD + Color.YELLOW)).strip().lower()
-        if choice in {"", "y", "yes"}:
-            return True
-        if choice in {"n", "no", "q", "quit", "exit"}:
-            return False
-        print(_paint("请输入 y 继续，或 n 退出。", Color.RED))
-
-
 def _print_script_menu(scripts: list[ScriptItem]) -> None:
     """按大类和小类输出树形脚本菜单。"""
     print()
@@ -147,6 +137,8 @@ def _print_script_menu(scripts: list[ScriptItem]) -> None:
     print(_paint(title, Color.BOLD + Color.CYAN))
     print(_paint("=" * len(title), Color.BLUE))
     groups = _group_indexed_scripts(scripts)
+    name_widths = _compute_name_column_widths(groups, MENU_COLUMNS)
+    col_widths = [INDEX_LABEL_WIDTH + width for width in name_widths]
     for group_index, (group, indexed_items) in enumerate(groups.items(), 1):
         connector = "`--" if group_index == len(groups) else "+--"
         child_prefix = "   " if group_index == len(groups) else "|  "
@@ -157,17 +149,84 @@ def _print_script_menu(scripts: list[ScriptItem]) -> None:
             + " "
             + _paint(f"({len(indexed_items)} 个脚本)", Color.GRAY)
         )
-        for item_index, (script_index, item) in enumerate(indexed_items, 1):
-            child_connector = "`--" if item_index == len(indexed_items) else "+--"
-            line = (
-                _paint(f"{child_prefix}{child_connector}", Color.GRAY)
-                + " "
-                + _paint(f"[{script_index:>3}]", Color.YELLOW)
-                + " "
-                + _paint(item.path.name, Color.WHITE)
+        cells = [
+            _format_script_cell(
+                script_index,
+                item,
+                name_width=name_widths[item_index % MENU_COLUMNS],
             )
-            print(line)
+            for item_index, (script_index, item) in enumerate(indexed_items)
+        ]
+        _print_cells_in_columns(
+            cells,
+            columns=MENU_COLUMNS,
+            col_widths=col_widths,
+            prefix=_paint(child_prefix, Color.GRAY),
+            gap=MENU_COLUMN_GAP,
+        )
     print()
+
+
+def _format_script_cell(script_index: int, item: ScriptItem, *, name_width: int) -> str:
+    """格式化单个脚本菜单单元格。"""
+    label = _paint(f"[{script_index:>3}]", Color.YELLOW) + " "
+    name = _paint(item.path.name, Color.WHITE)
+    return label + _pad_visible(name, name_width)
+
+
+def _compute_name_column_widths(
+    groups: dict[str, list[tuple[int, ScriptItem]]],
+    columns: int,
+) -> list[int]:
+    """按每组内的显示列位置计算脚本名称区的统一宽度。"""
+    name_widths = [0] * columns
+    for indexed_items in groups.values():
+        for item_index, (_, item) in enumerate(indexed_items):
+            col = item_index % columns
+            name_widths[col] = max(name_widths[col], len(item.path.name))
+    return name_widths
+
+
+def _pad_visible(text: str, width: int) -> str:
+    """在保留 ANSI 样式的前提下补齐可见宽度。"""
+    pad = width - _visible_length(text)
+    if pad <= 0:
+        return text
+    return text + " " * pad
+
+
+def _visible_length(text: str) -> int:
+    """计算去除 ANSI 转义后的可见字符长度。"""
+    return len(_ANSI_ESCAPE.sub("", text))
+
+
+def _print_cells_in_columns(
+    cells: list[str],
+    *,
+    columns: int,
+    col_widths: list[int],
+    prefix: str = "",
+    gap: int = MENU_COLUMN_GAP,
+) -> None:
+    """将菜单单元格按多列对齐输出。"""
+    if not cells:
+        return
+
+    col_count = columns
+    row_count = (len(cells) + col_count - 1) // col_count
+    for row in range(row_count):
+        line_parts = [prefix] if prefix else []
+        for col in range(col_count):
+            idx = row * col_count + col
+            if idx < len(cells):
+                cell = cells[idx]
+                pad = col_widths[col] - _visible_length(cell)
+                line_parts.append(cell + " " * max(pad, 0))
+            else:
+                line_parts.append(" " * col_widths[col])
+            if col < col_count - 1:
+                line_parts.append(" " * gap)
+        print("".join(line_parts))
 
 
 def _group_indexed_scripts(scripts: list[ScriptItem]) -> dict[str, list[tuple[int, ScriptItem]]]:
