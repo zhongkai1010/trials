@@ -94,7 +94,7 @@ apps/cde/
 | MaterialApiWorker | cde_material_api | 分页 |
 | MaterialCertificateWorker | cde_material_certificate | 切换辅料 tab + 分页 |
 | MaterialPackageWorker | cde_material_package | 切换药包材 tab + 分页 |
-| ConditionalWorker | cde_consultation | 分页 + list 平铺 |
+| ConditionalWorker | cde_conditional | 分页 + list 平铺 |
 | ChemicalDrugWorker | cde_chemical_drug | 列表 + HTML 下载 + HTML 解析入库 |
 
 #### B 类：单进程批次抓取型（3 个）
@@ -297,11 +297,19 @@ except Exception:
 
 **建议**：抽取到 `apps/cde/utils/` 下公共模块，三个 Worker 统一引用。
 
-#### 2.2.6 ConditionalWorker 写入错误的数据表（高优先级）
+#### 2.2.6 ConditionalWorker 写入错误的数据表（高优先级）✅ 已修复
 
 **问题**：`ConditionalWorker`（附条件批准品种）的 SECTION 为 `"conditional"`，但 `_upsert_batch` 写入的是 `CDEConsultationRepository`（对应 `cde_consultation` 表），而非独立的 `cde_conditional` 表。这导致附条件批准数据与沟通交流数据混在同一张表中，查询和聚合时难以区分。
 
-**建议**：确认业务设计意图。如果附条件批准应有独立表，需新建 `cde_conditional` 表及对应 Repository。
+**修复方案**：新建 `cde_conditional` 表及对应 Repository，修改 `_upsert_batch` 指向新表。
+
+**修复内容**：
+- Model 类从 `CDEConsultation` 重命名为 `CDEConditional`，表名从 `cde_consultation` 改为 `cde_conditional`
+- Repository 文件从 `cde_consultation.py` 重命名为 `cde_conditional.py`，类重命名为 `CDEConditionalRepository`
+- Worker `16_conditional/run.py` 更新为使用新 Repository
+- Worker `18_timeline_company/run.py` 更新表名/Repository 引用
+- 所有索引名从 `cde_consultation_*` 更新为 `cde_conditional_*`
+- 下游 company/drug/syn_mysql Worker 引用同步更新
 
 #### 2.2.7 聚合 Worker 全量加载内存风险（高优先级）
 
@@ -441,14 +449,11 @@ def get_event_date_map(self) -> dict[str, str]:
 - `14_material_package/run.py`
 - `16_conditional/run.py`
 
-#### 3.1.5 ConditionalWorker 数据表归属确认
+#### 3.1.5 ConditionalWorker 数据表归属确认 ✅ 已修复
 
 **现状**：写入 `cde_consultation` 表
 
-**优化方案**：
-1. 确认业务设计：附条件批准是否应有独立表
-2. 如需独立表：新建 `cde_conditional` Model + Repository，修改 `_upsert_batch` 指向新表
-3. 如共用表：在 Worker 文档和 Config docstring 中明确说明原因
+**已实施修复**：新建 `cde_conditional` Model + Repository，`_upsert_batch` 指向新表。详见 2.2.6。
 
 ### 3.2 中优先级优化
 
@@ -607,7 +612,7 @@ return XxxConfig(**asdict(db_cfg), **asdict(browser_cfg), name=name, ...)
 | H2 | 聚合 Worker 分批读取改造 | 高 | 内存安全 | 17/18_timeline |
 | H3 | `_build_default_event_date_map` SQL 化 | 高 | 性能+内存 | 17/18_timeline |
 | H4 | 浏览器资源释放统一修复 | 高 | 稳定性 | 5 个 Worker |
-| H5 | ConditionalWorker 数据表归属确认 | 高 | 数据正确性 | 16_conditional |
+| H5 | ConditionalWorker 数据表归属确认 | 高 | 数据正确性 | 16_conditional | ✅ 已修复 |
 | M1 | 重复代码抽取到 utils | 中 | 可维护性 | 5 个 Worker |
 | M2 | 删除空 except 块 | 中 | 代码质量 | 16 个 Worker |
 | M3 | 补充单行中文注释 | 中 | 规范符合 | 18 个 Worker |

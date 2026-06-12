@@ -342,11 +342,13 @@ if len(data_buffer) >= db_batch_size:  # 达到批量阈值，提交写库
 
 ### 2.2 代码缺陷与潜在问题
 
-#### 问题 1：`__main__.py` 导入错误
+#### 问题 1：`__main__.py` 导入错误 ✅ 已修复
 
 **优先级**：🔴 高
 
 **位置**：[__main__.py](file:///d:/projects/trials/trials-spider/apps/cde_trial/__main__.py)
+
+**修复方式**：在 `main.py` 中添加 `main()` 函数，内部调用 `run_standard_pipeline(_WORKER_CLASSES, __file__)`，使 `from .main import main` 正常工作。
 
 ```python
 from .main import main
@@ -520,7 +522,7 @@ earliest_approval = ... eth_repo.min_approval_date_by_registration_number(reg)
 
 | 编号 | 优先级 | 问题 | 位置 |
 |------|--------|------|------|
-| 1 | 🔴 高 | `__main__.py` 导入不存在的 `main()` 函数 | `__main__.py` |
+| 1 | 🔴 高 | `__main__.py` 导入不存在的 `main()` 函数 ✅ 已修复 | `__main__.py` |
 | 2 | 🟡 中 | `page.py` 文件过大（~1500 行） | `utils/page.py` |
 | 3 | 🟡 中 | `build_change_log_row` 与 `build_change_log_row_db_compare` 重复代码 | `utils/compare.py` |
 | 4 | 🟡 中 | `fetch_single_page_once` 与 `fetch_single_page_content` 职责重叠 | `utils/browser.py` |
@@ -752,22 +754,11 @@ def build_change_log_row_db_compare(registration_number, source_date,
     )
 ```
 
-#### 优化 8：修复 `__main__.py` 导入错误
+#### 优化 8：修复 `__main__.py` 导入错误 ✅ 已修复
 
 **优先级**：🔴 高 | **预期收益**：修复功能缺陷
 
-**方案**：
-
-```python
-# __main__.py
-from .main import _WORKER_CLASSES
-from common.runner import run_standard_pipeline
-
-if __name__ == "__main__":
-    run_standard_pipeline(_WORKER_CLASSES, __file__)
-```
-
-或在 `main.py` 中添加 `main()` 函数：
+**已实施方案**：在 `main.py` 中添加 `main()` 函数：
 
 ```python
 def main() -> None:
@@ -871,7 +862,7 @@ def run_extract_worker_steps(
 
 | 优先级 | 编号 | 优化项 | 预期收益 | 改动范围 |
 |--------|------|--------|---------|---------|
-| 🔴 高 | 8 | 修复 `__main__.py` 导入错误 | 修复功能缺陷 | 1 文件 |
+| 🔴 高 | 8 | 修复 `__main__.py` 导入错误 ✅ 已修复 | 修复功能缺陷 | 1 文件 |
 | 🔴 高 | 7 | 统一提取类 Worker 异常 rollback | 消除数据一致性风险 | 3 文件 |
 | 🔴 高 | 1 | 解决 StatisticsWorker N+1 查询 | 性能提升 70%+ | 2 文件 |
 | 🔴 高 | 8 | ParserWorker 替换 `asyncio.run()` | 消除运行时风险 | 1 文件 |

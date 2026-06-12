@@ -256,7 +256,7 @@ load_config()          # 顶层入口
 
 ### 2.2 代码缺陷与潜在问题
 
-#### 2.2.1 config.ini 注释错误 🔴
+#### 2.2.1 config.ini 注释错误 🔴 ✅ 已修复
 
 **位置**：`config.ini` 第 6 行
 
@@ -268,7 +268,9 @@ load_config()          # 顶层入口
 
 **建议**：修正为 `; - 本文件仅供 apps/region 使用`。
 
-#### 2.2.2 utils 内部 import 路径不一致 🔴
+> **F6 已修复**：`config.ini` 第 5、7 行的 `apps/areas` 已改为 `apps/region`。
+
+#### 2.2.2 utils 内部 import 路径不一致 🔴 ✅ 已修复
 
 **位置**：`utils/parser_country_code.py` 第 14 行
 
@@ -283,6 +285,8 @@ from utils.download import download_image_to_base64
 ```python
 from apps.region.utils.download import download_image_to_base64
 ```
+
+> **F7 已修复**：`parser_country_code.py` 的 `from utils.download import download_image_to_base64` 已改为 `from apps.region.utils.download import download_image_to_base64`。
 
 #### 2.2.3 _text() 函数重复定义 🟡
 
@@ -454,8 +458,8 @@ for r in dmfw_rows:
 | 2.1.4 | 🟡 | 规范 | if/for 缺少单行中文注释 | 4_classification/run.py |
 | 2.1.5 | 🟡 | 规范 | 函数排序不符合自底向上 | 所有 Worker run.py |
 | 2.1.6 | 🟢 | 规范 | 浏览器线程隔离（当前单线程无影响） | 1_country_code, 3_xzqh_mca |
-| 2.2.1 | 🔴 | 缺陷 | config.ini 注释错误（areas→region） | config.ini |
-| 2.2.2 | 🔴 | 缺陷 | import 路径不一致 | parser_country_code.py |
+| 2.2.1 | 🔴 | 缺陷 | config.ini 注释错误（areas→region） ✅ 已修复 | config.ini |
+| 2.2.2 | 🔴 | 缺陷 | import 路径不一致 ✅ 已修复 | parser_country_code.py |
 | 2.2.3 | 🟡 | 缺陷 | _text() 函数重复定义 | parser_country_code.py, parser_xzqh.py |
 | 2.2.4 | 🟡 | 缺陷 | utils 内部创建 Repository | dmfw_mca.py, xzqh_mca.py |
 | 2.2.5 | 🟡 | 缺陷 | 未使用的函数和导入 | parser_xzqh.py |
@@ -803,8 +807,8 @@ if not (new_country or new_xzqh or new_dmfw):
 | 🔴 | 3.1.1 | ClassificationWorker 批量写入优化 | 执行时间缩短 5-10 倍 |
 | 🔴 | 3.1.2 | 邮编反查批量优化 | 执行时间缩短 10 倍+ |
 | 🔴 | 3.1.3 | Repository upsert_many 批量查询优化 | 执行时间缩短 3-5 倍 |
-| 🔴 | 2.2.1 | 修正 config.ini 注释错误 | 消除误导 |
-| 🔴 | 2.2.2 | 统一 import 路径 | 消除运行时风险 |
+| 🔴 | 2.2.1 | 修正 config.ini 注释错误 ✅ 已修复 | 消除误导 |
+| 🔴 | 2.2.2 | 统一 import 路径 ✅ 已修复 | 消除运行时风险 |
 | 🔴 | 2.2.8 | upsert 逐条 commit → 批量 commit | 性能提升显著 |
 | 🔴 | 2.2.9 | update_postal_code 逐条 commit → 批量 | 性能提升显著 |
 | 🔴 | 2.2.12 | _step_dmfw N+1 查询优化 | 性能提升显著 |
@@ -831,7 +835,7 @@ if not (new_country or new_xzqh or new_dmfw):
 
 ## 附录：建议实施顺序
 
-1. **第一阶段（紧急修复）**：修正 config.ini 注释、统一 import 路径 — 风险最低，立即可做
+1. **第一阶段（紧急修复）**：~~修正 config.ini 注释、统一 import 路径~~ ✅ 已完成 — 风险最低，立即可做
 2. **第二阶段（性能优化）**：Repository 批量方法 + ClassificationWorker N+1 查询优化 — 收益最大
 3. **第三阶段（规范合规）**：补充 main.py、函数排序、注释补全 — 提升代码规范性
 4. **第四阶段（代码质量）**：消除重复、去除 utils 数据库依赖、补全 docstring — 提升可维护性

@@ -142,7 +142,7 @@ run_standard_pipeline(_WORKER_CLASSES, __file__)
 - **职责**：通过腾讯地图 API 补全缺少市/区的记录
 - **流程**：查缺少市或区的记录 → 逐条调用 API → 提取省市区 → 更新 DB（标记 is_manual=1）
 - **数据流**：DB(无市/区记录) → 腾讯地图 API → `update_province_city_district(is_manual=1)`
-- **特点**：单线程，有请求延迟，API Key 硬编码
+- **特点**：单线程，有请求延迟，API Key 从 config.ini [geocoder] 节读取
 
 #### 11_investigator — 研究者数据同步
 
@@ -171,7 +171,7 @@ run_standard_pipeline(_WORKER_CLASSES, __file__)
 |------|------|------|
 | `config.py` | 各 Worker 配置加载函数（load_scraper_config 等 13 个） | ⚠️ 已弃用，与 run.py 内 load_config 重复 |
 | `types.py` | Config dataclass 定义（CFDIConfig, APIConfig, ScraperConfig 等 13 个） | ⚠️ 已弃用，与 run.py 内 Config 重复 |
-| `geocoder.py` | 腾讯地图地理编码 API 调用与结果解析 | ✅ 在用 |
+| `geocoder.py` | 腾讯地图地理编码 API 调用与结果解析 | ✅ 在用（API Key 已移至 config.ini） |
 | `page.py` | HTML 解析：药物/医疗器械结构化提取、备案号提取、HTML 标签检测 | ✅ 在用 |
 | `request.py` | 页面下载与保存：根据备案号前缀选择 method、HTTP 请求、文件写入 | ✅ 在用 |
 
@@ -181,11 +181,11 @@ run_standard_pipeline(_WORKER_CLASSES, __file__)
 
 ### 2.1 严重缺陷（Bug）
 
-| # | 位置 | 问题描述 | 优先级 |
-|---|------|---------|--------|
-| B-1 | `4_update/run.py:76` | **配置键名不匹配**：`self.config.getint(sec, "max_page_count", fallback=500)` 读取 `max_page_count`，但 config.ini 中键名为 `update_count`，导致配置值永远不会被读取，始终使用 fallback=500 | 🔴 高 |
-| B-2 | `utils/geocoder.py:14` | **API Key 硬编码在源码中**：`TENCENT_MAP_API_KEY = "2E3BZ-7KDWX-..."` 直接写在代码里，存在安全风险，且无法通过配置文件更换 | 🔴 高 |
-| B-3 | `4_update/run.py:289-290` | **硬编码重试参数**：`retry_count=3, request_delay=1.0` 硬编码在 `_process_range` 中，未使用 `cfg.retry_count` 和 `cfg.request_delay`，导致配置文件的 API 重试设置对更新 Worker 无效 | 🔴 高 |
+| # | 位置 | 问题描述 | 优先级 | 状态 |
+|---|------|---------|--------|------|
+| B-1 | `4_update/run.py:76` | **配置键名不匹配**：`self.config.getint(sec, "max_page_count", fallback=500)` 读取 `max_page_count`，但 config.ini 中键名为 `update_count`，导致配置值永远不会被读取，始终使用 fallback=500 | 🔴 高 | ✅ 已修复 |
+| B-2 | `utils/geocoder.py:14` | **API Key 硬编码在源码中**：`TENCENT_MAP_API_KEY = "2E3BZ-7KDWX-..."` 直接写在代码里，存在安全风险，且无法通过配置文件更换 | 🔴 高 | ✅ 已修复 |
+| B-3 | `4_update/run.py:289-290` | **硬编码重试参数**：`retry_count=3, request_delay=1.0` 硬编码在 `_process_range` 中，未使用 `cfg.retry_count` 和 `cfg.request_delay`，导致配置文件的 API 重试设置对更新 Worker 无效 | 🔴 高 | ✅ 已修复 |
 | B-4 | `1_scraper/run.py:222-231` | **仅抓取第 1 页**：`_fetch_and_insert` 只请求 `curPage=start_page`（默认 1），不翻页。若数据量超过 page_size（5000），超出部分将丢失。与 UnregisterWorker 的全量分页遍历逻辑不一致 | 🟡 中 |
 | B-5 | `7_parser/run.py:219-220` | **空解析结果视为成功**：`parse_from_html` 返回空字典时，`_process_single_institution` 返回 `(True, False)` 即"成功且未跳过"，但实际未写入任何数据，应视为跳过 | 🟡 中 |
 | B-6 | `13_archive/run.py:207-213` | **归档压缩后删除源文件无原子保护**：zip 写入成功后逐个删除 download_dir 中的文件，若中途出错会导致部分文件已删、部分未删的不一致状态 | 🟡 中 |
@@ -217,7 +217,7 @@ run_standard_pipeline(_WORKER_CLASSES, __file__)
 
 ### 2.4 具体修改建议
 
-#### B-1 修复：UpdateWorker 配置键名
+#### B-1 修复：UpdateWorker 配置键名 ✅ 已修复
 
 ```python
 # 4_update/run.py:76 — 修改前
@@ -229,7 +229,7 @@ update_count = self.config.getint(sec, "update_count", fallback=500)
 
 同时 `utils/config.py:199` 也存在相同问题，但该文件整体应删除（见 S-1）。
 
-#### B-2 修复：API Key 移至配置文件
+#### B-2 修复：API Key 移至配置文件 ✅ 已修复
 
 ```ini
 ; config.ini 新增
@@ -247,7 +247,7 @@ def call_geocoder_api(address, logger, timeout=10, api_key=None, api_url=None):
     response = requests.get(api_url or TENCENT_MAP_API_URL, params=params, timeout=timeout)
 ```
 
-#### B-3 修复：UpdateWorker 使用配置中的重试参数
+#### B-3 修复：UpdateWorker 使用配置中的重试参数 ✅ 已修复
 
 ```python
 # 4_update/run.py:289-290 — 修改前
@@ -351,9 +351,9 @@ for registration_number, company_id in institutions_list:  # 逐条下载当前�
 
 #### 阶段一：紧急修复（1~2 天）
 
-1. **修复 B-1**：UpdateWorker 配置键名 `max_page_count` → `update_count`
-2. **修复 B-3**：UpdateWorker 硬编码重试参数改为使用 cfg 值
-3. **修复 B-2**：API Key 移至 config.ini，代码从配置读取
+1. **修复 B-1** ✅ 已修复：UpdateWorker 配置键名 `max_page_count` → `update_count`
+2. **修复 B-3** ✅ 已修复：UpdateWorker 硬编码重试参数改为使用 cfg 值
+3. **修复 B-2** ✅ 已修复：API Key 移至 config.ini，代码从配置读取
 4. **删除 R-1/R-2**：移除 `utils/config.py` 和 `utils/types.py`
 
 #### 阶段二：规范对齐（3~5 天）

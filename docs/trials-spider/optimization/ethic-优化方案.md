@@ -42,7 +42,7 @@ _WORKER_CLASSES = [
 
 使用 `run_standard_pipeline` 标准管道执行：配置加载 → 日志初始化 → 数据库初始化 → 依次执行各 Worker。每个 Worker 通过 `config.ini` 中的 `enabled` 字段控制是否执行。
 
-**注意**：`main.py` 的 `_WORKER_CLASSES` 列表缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`，但 `workers/__init__.py` 已注册，说明后两个 Worker 是后续新增的。
+**注意**：`main.py` 的 `_WORKER_CLASSES` 列表缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`，但 `workers/__init__.py` 已注册，说明后两个 Worker 是后续新增的。✅ **已修复**：`_WORKER_CLASSES` 和 imports 已补充 `MatchInstitutionWorker` / `MatchEthicWorker`，docstring 更新为"10 个 Worker"。
 
 ### 1.3 config.ini 配置结构
 
@@ -171,7 +171,7 @@ _WORKER_CLASSES = [
 
 | # | 检查项 | 严重度 | 涉及 Worker | 问题描述 |
 |---|--------|--------|-------------|----------|
-| 1 | main.py 缺少新增 Worker | 🔴高 | main.py | `_WORKER_CLASSES` 列表缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`，导致通过 `main.py` 运行时后两个 Worker 不会执行 |
+| 1 | main.py 缺少新增 Worker | 🔴高 | main.py | `_WORKER_CLASSES` 列表缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`，导致通过 `main.py` 运行时后两个 Worker 不会执行 ✅ 已修复 |
 | 2 | 批量写入缺少分批提交+逐条回退 | 🔴高 | 1_cde, 2_chictr, 3_normalize, 4~7_cleansing, 8_group_merge, 9_match_institution, 10_match_ethic | 所有 Worker 的批量写入均直接调用 `repo.batch_xxx(records)` 一次性提交，未实现分批提交+逐条回退的安全模式。单批异常会导致整批数据丢失 |
 | 3 | `_split_items` 重复定义 | 🟡中 | 3_normalize, 4~7_cleansing, 9_match_institution, 10_match_ethic | 同一函数 `_split_items` 在 6 个 Worker 的 `run.py` 中重复定义，完全相同 |
 | 4 | run.py 中 if/for 缺少单行中文注释 | 🟡中 | 1_cde, 2_chictr | `_process_range` 中的 `if not name:`、`for row in rows:` 等关键判断缺少业务意图注释 |
@@ -189,7 +189,7 @@ _WORKER_CLASSES = [
 
 | # | 问题 | 涉及文件 | 详细描述 |
 |---|------|----------|----------|
-| P1 | main.py 未注册新增 Worker | [main.py](file:///d:/projects/trials/trials-spider/apps/ethic/main.py) | `_WORKER_CLASSES` 列表仅含 8 个 Worker，缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`。通过 `python main.py` 运行时，Worker 9 和 10 不会执行 |
+| P1 | main.py 未注册新增 Worker | [main.py](file:///d:/projects/trials/trials-spider/apps/ethic/main.py) | `_WORKER_CLASSES` 列表仅含 8 个 Worker，缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`。通过 `python main.py` 运行时，Worker 9 和 10 不会执行 ✅ 已修复 |
 | P2 | 批量写入无容错保护 | 所有 Worker 的 `_process_range` | 当 `repo.batch_upsert_approvals(records)` 或 `repo.batch_update_clean_name_and_category(updates)` 抛出异常时，整批数据全部丢失。规范要求分批提交+逐条回退 |
 | P3 | ChictrEthicWorker `_process_ethic_range` 和 `_process_detail_range` 高度重复 | [2_chictr/run.py](file:///d:/projects/trials/trials-spider/apps/ethic/workers/2_chictr/run.py) | 两个方法的核心逻辑几乎完全相同（读行 → 构建记录 → 批量写入），仅字段映射略有差异。重复代码增加维护成本 |
 | P4 | CdeEthicWorker `_process_range` 中 `records` 列表在异常后仍会提交 | [1_cde/run.py:144-179](file:///d:/projects/trials/trials-spider/apps/ethic/workers/1_cde/run.py#L144-L179) | `for row in rows` 循环中，单条异常被 catch 后 `stats["error"]` 增加，但 `records` 列表可能包含部分已构建的记录。如果后续 `batch_upsert_approvals` 也失败，这些部分记录的状态不确定 |
@@ -221,7 +221,7 @@ _WORKER_CLASSES = [
 
 #### 🔴 高优先级修改
 
-**M1：main.py 补充缺失的 Worker 注册**
+**M1：main.py 补充缺失的 Worker 注册 ✅ 已修复**
 
 ```python
 # main.py — 当前
@@ -537,7 +537,7 @@ if new_category != _CATEGORY:
 
 ## 附录：修改执行顺序建议
 
-1. **第一批（紧急修复）**：M1（main.py 补充 Worker 注册）
+1. **第一批（紧急修复）**：~~M1（main.py 补充 Worker 注册）~~ ✅ 已修复
 2. **第二批（安全加固）**：M2（批量写入分批提交+逐条回退）
 3. **第三批（代码规范）**：M4（提取 `_split_items`）、M5（函数命名规范化）、M6（清理重复/无效规则）、M7（修正注释）、M8（清理残留标记）
 4. **第四批（结构优化）**：M3（ChictrEthicWorker 消除重复）、O5（统一会话管理）
