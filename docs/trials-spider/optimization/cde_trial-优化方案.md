@@ -266,11 +266,11 @@ main.py（入口，编排 13 个 Worker）
 |--------|---------|---------|------|
 | 1_scraper | ✅ `db_batch_size` | ❌ 无逐条回退 | **不符合** |
 | 4_parser | ✅ `db_batch_size` | ❌ 无逐条回退 | **不符合** |
-| 5_institution | ✅ `batch_size` + Lock | ❌ 无逐条回退 | **不符合** |
+| 5_institution | ✅ `batch_size` + Lock | 🟡 已补异常 rollback，仍无逐条回退 | 部分合规 |
 | 6_investigator | ✅ `batch_size` + Lock | ✅ 有 `session.rollback()` | 部分合规 |
-| 7_sponsor | ✅ `batch_size` + Lock | ❌ 无逐条回退 | **不符合** |
+| 7_sponsor | ✅ `batch_size` + Lock | 🟡 已补异常 rollback，仍无逐条回退 | 部分合规 |
 | 8_drug | ✅ `batch_size` + Lock | ✅ 有 `session.rollback()` | 部分合规 |
-| 9_ethics | ✅ `batch_size` + Lock | ❌ 无逐条回退 | **不符合** |
+| 9_ethics | ✅ `batch_size` + Lock | 🟡 已补异常 rollback，仍无逐条回退 | 部分合规 |
 | 10_statistics | ✅ `batch_size` + Lock + retry | ✅ 有 `session.rollback()` | 合规 |
 | 13_compare | ✅ 逐条 upsert | ❌ 无回退 | 部分合规 |
 
@@ -413,7 +413,7 @@ print(f"文件不存在，文件路径：{p}")
 
 应使用 `logger.warning` 替代 `print`，保持日志输出统一。
 
-#### 问题 7：`InstitutionWorker` 异常时未 rollback
+#### 问题 7：`InstitutionWorker` 异常时未 rollback ✅ 已修复
 
 **优先级**：🔴 高
 
@@ -429,7 +429,9 @@ except Exception as e:
 
 **建议**：统一在所有提取类 Worker 的异常处理中添加 `session.rollback()` + `trials_since_commit = 0`。
 
-#### 问题 8：`ParserWorker` 在线程内调用 `asyncio.run()`
+**修复结果**：`5_institution`、`7_sponsor`、`9_ethics` 已在单条异常分支补充 `session.rollback()` 并重置 `trials_since_commit`，与 `6_investigator`、`8_drug`、`10_statistics` 的异常处理模式对齐。
+
+#### 问题 8：`ParserWorker` 在线程内调用 `asyncio.run()` ✅ 已修复
 
 **优先级**：🔴 高
 
@@ -444,6 +446,8 @@ read_result = asyncio.run(read_files_batch_async(file_batch_paths, FILE_ENCODING
 2. 每次调用都创建新事件循环，性能开销大
 
 **建议**：改用同步文件读取（`common.file` 中应有同步版本），或在线程外预读文件内容。
+
+**修复结果**：`common/file.py` 已新增同步 `read_files_batch()`；`4_parser` 改为同步批量读取文件，不再在线程内调用 `asyncio.run()`。
 
 #### 问题 9：`ErratumWorker` 未使用多协程
 
@@ -490,7 +494,7 @@ with get_session_local()() as session:
 
 **建议**：将选择器提取为模块级常量或配置，集中管理。
 
-#### 问题 13：`StatisticsWorker._compute_statistics` 中的 N+1 查询问题
+#### 问题 13：`StatisticsWorker._compute_statistics` 中的 N+1 查询问题 ✅ 已完成
 
 **优先级**：🔴 高
 
@@ -506,9 +510,9 @@ result["pi_count"] = inv_repo.count_principal_by_registration_number(reg)
 earliest_approval = ... eth_repo.min_approval_date_by_registration_number(reg)
 ```
 
-每条试验记录都执行 4 次独立的数据库查询（药物数、中心数、PI 数、最早批准日期），在 3 万+ 条记录的场景下将产生 12 万+ 次查询，严重影响性能。
+**原问题**：每条试验记录都执行 4 次独立的数据库查询（药物数、中心数、PI 数、最早批准日期），在 3 万+ 条记录的场景下将产生 12 万+ 次查询，严重影响性能。
 
-**建议**：预加载子表统计数据到内存字典，或使用 SQL JOIN / GROUP BY 一次性获取。
+**修复结果**：已在每个线程处理范围内批量预加载当前批次 registration_number 对应的药物数、中心数、PI 数和最早伦理批准日期，并通过映射传入 `_compute_statistics`，避免逐条查询。
 
 #### 问题 14：Config 继承 `BrowserConfig` 的不合理性
 
@@ -528,13 +532,13 @@ earliest_approval = ... eth_repo.min_approval_date_by_registration_number(reg)
 | 4 | 🟡 中 | `fetch_single_page_once` 与 `fetch_single_page_content` 职责重叠 | `utils/browser.py` |
 | 5 | 🟡 中 | `compare_single_file` 在 utils 中直接写库 | `utils/compare.py` |
 | 6 | 🟡 中 | `parse_dir_html` 使用 `print` 而非 `logger` | `utils/file.py` |
-| 7 | 🔴 高 | `InstitutionWorker`/`SponsorWorker`/`EthicsWorker` 异常时未 rollback | workers/5,7,9 |
-| 8 | 🔴 高 | `ParserWorker` 在线程内调用 `asyncio.run()` | workers/4 |
+| 7 | 🔴 高 | `InstitutionWorker`/`SponsorWorker`/`EthicsWorker` 异常时未 rollback ✅ 已修复 | workers/5,7,9 |
+| 8 | 🔴 高 | `ParserWorker` 在线程内调用 `asyncio.run()` ✅ 已修复 | workers/4 |
 | 9 | 🟡 中 | `ErratumWorker` 未使用多协程 | workers/3 |
 | 10 | 🟡 中 | `ArchiveWorker` 延迟导入 | workers/11 |
 | 11 | 🟡 中 | Scraper/Update 未使用 `_execute_steps` 模式 | workers/1,2 |
 | 12 | 🟡 中 | CSS 选择器硬编码 | `utils/page.py` |
-| 13 | 🔴 高 | `StatisticsWorker` N+1 查询问题 | workers/10 |
+| 13 | 🔴 高 | `StatisticsWorker` N+1 查询问题 ✅ 已完成 | workers/10 |
 | 14 | 🟡 中 | 非浏览器 Worker Config 不合理继承 `BrowserConfig` | 多个 Worker |
 | 15 | 🟡 中 | 批量写入缺少逐条回退机制 | 多个 Worker |
 | 16 | 🟡 中 | `if`/`for`/函数调用缺少单行中文注释 | 多个 Worker |
@@ -547,39 +551,27 @@ earliest_approval = ... eth_repo.min_approval_date_by_registration_number(reg)
 
 ### 3.1 性能优化
 
-#### 优化 1：解决 StatisticsWorker N+1 查询问题
+#### 优化 1：解决 StatisticsWorker N+1 查询问题 ✅ 已完成
 
 **优先级**：🔴 高 | **预期收益**：统计计算耗时降低 70%+
 
-**现状**：每条试验记录执行 4 次独立查询，3 万条记录产生 12 万+ 次数据库查询。
+**原现状**：每条试验记录执行 4 次独立查询，3 万条记录产生 12 万+ 次数据库查询。
 
-**方案**：
+**实施结果**：`CDETrialDrugRepository`、`CDETrialInstitutionRepository`、`CDETrialInvestigatorRepository`、`CDETrialEthicRepository` 已分别增加批量统计方法；`StatisticsWorker._process_range` 对当前线程范围内登记号执行 4 次批量聚合查询，再由 `_compute_statistics` 使用映射计算。
 
 ```python
-# 方案 A：预加载子表统计到内存字典（推荐，改动最小）
-@staticmethod
-def _preload_subtable_stats(cfg, logger) -> dict[str, dict]:
-    """预加载子表统计信息到内存，避免逐条查询。"""
-    init_db(cfg)
-    with get_session_local()() as session:
-        drug_counts = dict(session.query(...).group_by(...).all())  # 一次查询
-        center_stats = ...  # 一次查询
-        pi_counts = ...     # 一次查询
-        approval_dates = ... # 一次查询
-    return {
-        "drug_counts": drug_counts,
-        "center_stats": center_stats,
-        "pi_counts": pi_counts,
-        "approval_dates": approval_dates,
-    }
+registration_numbers = [val(row.get("registration_number")) or "" for row in rows]
+drug_count_map = drug_repo.count_by_registration_numbers(registration_numbers)
+center_count_map = inst_repo.count_centers_by_registration_numbers(registration_numbers)
+pi_count_map = inv_repo.count_principal_by_registration_numbers(registration_numbers)
+approval_date_map = eth_repo.min_approval_date_by_registration_numbers(registration_numbers)
 
-# 在 _process_range 中使用预加载数据
 stats = StatisticsWorker._compute_statistics(
     r,
-    drug_count=preloaded["drug_counts"].get(reg, 0),
-    center_stats=preloaded["center_stats"].get(reg, (0, 0, 0)),
-    pi_count=preloaded["pi_counts"].get(reg, 0),
-    earliest_approval=preloaded["approval_dates"].get(reg),
+    drug_count_map=drug_count_map,
+    center_count_map=center_count_map,
+    pi_count_map=pi_count_map,
+    approval_date_map=approval_date_map,
 )
 ```
 
@@ -588,7 +580,7 @@ stats = StatisticsWorker._compute_statistics(
 # 在 Repository 层新增方法，返回 JOIN 后的宽表结果
 ```
 
-#### 优化 2：ParserWorker 替换 `asyncio.run()` 为同步文件读取
+#### 优化 2：ParserWorker 替换 `asyncio.run()` 为同步文件读取 ✅ 已完成
 
 **优先级**：🔴 高 | **预期收益**：消除线程内事件循环冲突风险，提升文件读取性能
 
@@ -617,6 +609,8 @@ def read_files_batch_sync(paths: list[Path], encoding: str) -> dict[Path, str]:
             pass
     return result
 ```
+
+**实施结果**：已新增 `read_files_batch(files, encoding, logger, process_id)`，并替换 `4_parser` 中的 `asyncio.run(read_files_batch_async(...))`。
 
 #### 优化 3：ErratumWorker 多协程化
 
@@ -672,7 +666,7 @@ def get_registration_number(tree: HTMLParser) -> str:
 
 ### 3.2 代码质量优化
 
-#### 优化 5：统一提取类 Worker 的异常处理模式
+#### 优化 5：统一提取类 Worker 的异常处理模式 ✅ 已完成
 
 **优先级**：🔴 高 | **预期收益**：消除潜在的数据一致性问题
 
@@ -686,6 +680,8 @@ except Exception as e:
     trials_since_commit = 0     # 重置计数器
     logger.exception("线程 {}: registration_number={} 处理失败: {}", process_id, reg, e)
 ```
+
+**实施结果**：`5_institution`、`7_sponsor`、`9_ethics` 已补齐该异常处理模式。
 
 #### 优化 6：实现批量写入逐条回退机制
 

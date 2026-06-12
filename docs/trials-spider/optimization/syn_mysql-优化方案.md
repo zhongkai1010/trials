@@ -160,7 +160,7 @@ main.py（应用编排）
 |---|------|---------|---------|------|
 | H1 | **Worker 1/2/3 内联重复逻辑，未复用 sync_worker** | [1_syn_region/run.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/workers/1_syn_region/run.py)、[2_syn_cfdi/run.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/workers/2_syn_cfdi/run.py)、[3_syn_cde/run.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/workers/3_syn_cde/run.py) | 公共能力复用 `utils/` 纯函数 | Worker 1/2/3 自行实现了 `_check_table_mappings` 和 `_log_table_check`，与 `sync_worker.py` 中的 `check_table_mappings` / `log_table_check` 功能完全相同 |
 | H2 | **thread_count 配置未使用** | 所有 Worker 的 `load_config()` | 多线程应使用 `split_task_ranges` + `run_thread_pool` | 所有 Worker 都读取了 `thread_count` 配置并存入 Config，但 `_execute_steps` 中从未使用多线程，同步逻辑为单线程串行 |
-| H3 | **sync_one_table 每批都新建 MySQL 事务但无逐条回退** | [utils/sync.py:91-128](file:///d:/projects/trials/trials-spider/apps/syn_mysql/utils/sync.py#L91) | 批量写入：分批提交 + 逐条回退 | 当 `insert_rows_ignore` 抛异常时整批 rollback，无逐条重试机制 |
+| H3 | **sync_one_table 每批都新建 MySQL 事务但无逐条回退** | [utils/sync.py:91-128](file:///d:/projects/trials/trials-spider/apps/syn_mysql/utils/sync.py#L91) | 批量写入：分批提交 + 逐条回退 | ✅ 已修复：批量 `INSERT IGNORE` 失败后逐条回退，单条失败计入 error |
 | H4 | **main.py 未使用 run_standard_pipeline** | [main.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/main.py) | 应用 main.py 编排应使用标准管道 | 自行编排 Worker 列表，与 `common/runner.py` 提供的 `run_standard_pipeline` 重复 |
 | H5 | **Worker 1/2/3 重复定义 `_TableCheckResult`** | 1_syn_region、2_syn_cfdi、3_syn_cde | 不引入重复数据结构 | 三个文件各自定义了完全相同的 `_TableCheckResult` dataclass，而 `sync_worker.py` 已有 `TableCheckResult` |
 
@@ -308,7 +308,7 @@ def load_web_mysql_config(config: ConfigParser) -> WebMySqlConfig:
 
 #### 3. sync_one_table 增加逐条回退机制
 
-**现状：** 批量 INSERT IGNORE 失败时整批 rollback，无逐条重试。
+**现状：** 批量 INSERT IGNORE 失败时整批 rollback，无逐条重试。✅ **已修复**：已新增 `_insert_rows_with_fallback()`，批量写入失败后对当前待插入行逐条重试，只有真实失败的单条计入 `error`。
 
 **方案：** 在 `sync_one_table` 的写入阶段增加 try/except + 逐条回退：
 
@@ -495,15 +495,15 @@ enabled = self.config.getboolean(sec, "enabled", fallback=True)
 
 ## 优化实施路线图
 
-| 阶段 | 内容 | 预计工作量 |
-|------|------|-----------|
-| **阶段一** | 统一 Worker 1/2/3 使用 sync_worker（H1 + H5） | 0.5 天 |
-| **阶段二** | 提取 MySQL 配置加载公共函数（H2 相关） | 0.5 天 |
-| **阶段三** | sync_one_table 增加逐条回退（H3） | 0.5 天 |
-| **阶段四** | 修复 main.py 双层配置加载（H4） | 0.5 天 |
-| **阶段五** | 补充中文注释 + 修复 config name + fallback（M1/M9/M10） | 0.5 天 |
-| **阶段六** | 性能优化：去重查询策略 + keyset 分页 + TRUNCATE（M4/M6/M8） | 1 天 |
-| **阶段七** | 低优先级清理：docstring、类型别名、constants.py（L1~L7） | 0.5 天 |
+| 阶段 | 内容 | 预计工作量 | 状态 |
+|------|------|-----------|------|
+| **阶段一** | 统一 Worker 1/2/3 使用 sync_worker（H1 + H5） | 0.5 天 | 待处理 |
+| **阶段二** | 提取 MySQL 配置加载公共函数（H2 相关） | 0.5 天 | 待处理 |
+| **阶段三** | sync_one_table 增加逐条回退（H3） | 0.5 天 | ✅ 已完成 |
+| **阶段四** | 修复 main.py 双层配置加载（H4） | 0.5 天 | 待处理 |
+| **阶段五** | 补充中文注释 + 修复 config name + fallback（M1/M9/M10） | 0.5 天 | 待处理 |
+| **阶段六** | 性能优化：去重查询策略 + keyset 分页 + TRUNCATE（M4/M6/M8） | 1 天 | 待处理（总结 P5 中 syn_mysql 部分未实施） |
+| **阶段七** | 低优先级清理：docstring、类型别名、constants.py（L1~L7） | 0.5 天 | 待处理 |
 
 **总计预估：3.5 天**
 

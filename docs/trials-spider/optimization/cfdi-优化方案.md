@@ -186,7 +186,7 @@ run_standard_pipeline(_WORKER_CLASSES, __file__)
 | B-1 | `4_update/run.py:76` | **配置键名不匹配**：`self.config.getint(sec, "max_page_count", fallback=500)` 读取 `max_page_count`，但 config.ini 中键名为 `update_count`，导致配置值永远不会被读取，始终使用 fallback=500 | 🔴 高 | ✅ 已修复 |
 | B-2 | `utils/geocoder.py:14` | **API Key 硬编码在源码中**：`TENCENT_MAP_API_KEY = "2E3BZ-7KDWX-..."` 直接写在代码里，存在安全风险，且无法通过配置文件更换 | 🔴 高 | ✅ 已修复 |
 | B-3 | `4_update/run.py:289-290` | **硬编码重试参数**：`retry_count=3, request_delay=1.0` 硬编码在 `_process_range` 中，未使用 `cfg.retry_count` 和 `cfg.request_delay`，导致配置文件的 API 重试设置对更新 Worker 无效 | 🔴 高 | ✅ 已修复 |
-| B-4 | `1_scraper/run.py:222-231` | **仅抓取第 1 页**：`_fetch_and_insert` 只请求 `curPage=start_page`（默认 1），不翻页。若数据量超过 page_size（5000），超出部分将丢失。与 UnregisterWorker 的全量分页遍历逻辑不一致 | 🟡 中 |
+| B-4 | `1_scraper/run.py:222-231` | **仅抓取第 1 页**：`_fetch_and_insert` 只请求 `curPage=start_page`（默认 1），不翻页。若数据量超过 page_size（5000），超出部分将丢失。与 UnregisterWorker 的全量分页遍历逻辑不一致 | 🟡 中 ✅ 已修复 |
 | B-5 | `7_parser/run.py:219-220` | **空解析结果视为成功**：`parse_from_html` 返回空字典时，`_process_single_institution` 返回 `(True, False)` 即"成功且未跳过"，但实际未写入任何数据，应视为跳过 | 🟡 中 |
 | B-6 | `13_archive/run.py:207-213` | **归档压缩后删除源文件无原子保护**：zip 写入成功后逐个删除 download_dir 中的文件，若中途出错会导致部分文件已删、部分未删的不一致状态 | 🟡 中 |
 
@@ -312,7 +312,7 @@ for registration_number, company_id in institutions_list:  # 逐条下载当前�
 | # | 优化项 | 现状 | 优化方案 | 预期收益 | 优先级 |
 |---|--------|------|---------|---------|--------|
 | P-1 | GeocoderWorker 单线程串行 | 逐条调用 API，有 request_delay=0.1s，1000 条需 ~100s+ | 改为多线程 + 令牌桶限流（如 3 线程、每秒 10 请求），复用 split_task_ranges + run_thread_pool 模式 | 吞吐量提升 3~5 倍 | 🟡 中 |
-| P-2 | ScraperWorker 不翻页 | 仅请求第 1 页（page_size=5000），超出部分丢失 | 参考 UnregisterWorker 的分页逻辑，循环请求直到 `len(data_list) < page_size` | 数据完整性保障 | 🔴 高 |
+| P-2 | ScraperWorker 不翻页 | 仅请求第 1 页（page_size=5000），超出部分丢失 | 参考 UnregisterWorker 的分页逻辑，循环请求直到 `len(data_list) < page_size` | 数据完整性保障 | 🔴 高 ✅ 已完成 |
 | P-3 | ParserWorker 逐条更新 DB | 每条记录单独 `update_institution_data`，频繁 commit | 收集批量更新，每 200~500 条批量提交 + 逐条回退 | 减少事务开销，提升写入速度 3~5 倍 | 🟡 中 |
 | P-4 | AddressWorker/ProvinceWorker 逐条更新 | 同 P-3 | 同 P-3 方案 | 同 P-3 | 🟡 中 |
 | P-5 | InvestigatorWorker/InspectionWorker 逐条 sync | 同 P-3 | 同 P-3 方案 | 同 P-3 | 🟡 中 |
@@ -367,7 +367,7 @@ for registration_number, company_id in institutions_list:  # 逐条下载当前�
 
 #### 阶段三：性能与健壮性（5~7 天）
 
-1. **实施 P-2**：ScraperWorker 增加分页逻辑
+1. **实施 P-2** ✅ 已完成：ScraperWorker 增加分页逻辑，药物/医疗器械均循环请求至空页或返回数小于 page_size
 2. **实施 P-1**：GeocoderWorker 多线程 + 限流
 3. **实施 P-3/P-4/P-5**：批量写入优化
 4. **实施 H-1**：ArchiveWorker 归档原子保护

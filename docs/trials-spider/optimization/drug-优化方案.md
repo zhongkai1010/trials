@@ -249,7 +249,7 @@ with session_scope(cfg) as session:
 - 类型 A：在 `_process_range` 中引入分批提交，每 N 条（如 500 条）显式 commit
 - 类型 B：在循环中每 N 条显式 commit，异常时对当前批次逐条回退
 
-##### 问题 4：Worker 1 的 `_build_default_event_date_map` 全量加载存在内存风险
+##### 问题 4：Worker 1 的 `_build_default_event_date_map` 全量加载存在内存风险 ✅ 已修复
 
 [1_cde/run.py:757-789](file:///d:/projects/trials/trials-spider/apps/drug/workers/1_cde/run.py#L757-L789) 中，`_build_default_event_date_map` 将 `CDEDefault` 和 `CDEAccept` 两张表全量加载到内存：
 
@@ -261,6 +261,8 @@ accept_rows = session.query(CDEAccept).all()         # 全量加载
 当表数据量达到数十万甚至百万级时，可能导致内存溢出。
 
 **修改建议**：使用 `yield_per()` 流式读取，或仅查询需要的字段（`accept_id`、`acceptance_date`）而非全量 ORM 对象。
+
+**修复结果**：已改为只查询 `CDEDefault.accept_id` 字段，并复用 `CDEAcceptRepository.get_acceptance_date_map()` 按 accept_id 分批查询受理日期，不再全量加载 `CDEAccept` ORM 对象。
 
 #### 🟡 中优先级
 
@@ -628,7 +630,7 @@ Worker 4~7 的代码结构几乎完全相同（仅 `_CATEGORY`、清洗函数、
 | 🔴 高 | 批量写入性能优化（分批提交+逐条回退） | 性能提升 5~10 倍 | 中 |
 | 🔴 高 | 抽取 Worker 1/2 共享工具函数 | 消除重复代码 ~60 行 | 小 |
 | 🔴 高 | 补充 `if`/`for` 单行中文注释 | 代码可读性 | 中 |
-| 🔴 高 | `_build_default_event_date_map` 内存优化 | 避免大表 OOM | 小 |
+| 🔴 高 | `_build_default_event_date_map` 内存优化 ✅ 已完成 | 避免大表 OOM | 小 |
 | 🟡 中 | 函数排序调整为自底向上 | 代码规范性 | 中 |
 | 🟡 中 | 补充 `load_config()` docstring | 代码规范性 | 小 |
 | 🟡 中 | 补充四个 TODO 清洗模块 | 业务完整性 | 大 |

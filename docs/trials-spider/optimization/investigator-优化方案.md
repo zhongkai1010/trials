@@ -71,8 +71,8 @@
 #### 6_cn_eng_mixed_cleansing — 中英混合研究者名称清洗
 
 - **职责**：对 `category=cn_eng_mixed` 的记录清洗 `clean_name`，按新结果刷新 `category`
-- **流程**：加载配置 → 按分类查询全量 → 预规范化 `clean_name` → 串行逐条清洗写库 → 汇总
-- **特点**：串行执行，无多线程；先全量加载到内存再逐条处理
+- **流程**：加载配置 → 按分类统计候选 → 获取 id 边界 → id-window 多线程小批清洗写库 → 汇总
+- **特点**：多线程执行，每线程独立按 id keyset 分批读取，不再全量加载到内存
 
 #### 7_cn_pure_cleansing — 纯中文研究者名称清洗
 
@@ -83,12 +83,12 @@
 #### 8_eng_pure_cleansing — 纯英文研究者名称清洗
 
 - **职责**：对 `category=eng_pure` 的记录清洗 `clean_name`，刷新 `category`
-- **流程**：与 6 结构一致，串行执行，先全量加载再逐条处理
+- **流程**：与 6 结构一致，按 id-window 多线程小批清洗写库
 
 #### 9_none_lang_cleansing — 无语言研究者名称清洗
 
 - **职责**：对 `category=none_lang` 的记录将 `clean_name` 统一写为空串
-- **流程**：与 6/8 结构一致，串行执行
+- **流程**：与 6/8 结构一致，按 id-window 多线程小批清洗写库
 
 #### 10_classify — 研究者名称分类
 
@@ -146,10 +146,10 @@
 | 3_ctr | ✅ | ✅ | ✅ `_process_range` + `_build_target_records` | ✅ |
 | 4_institution_name | ✅ | ✅ | ✅ `_process_range` | ✅ |
 | 5_normalize_name | ✅ | ✅ | ✅ `_process_range` | ✅ |
-| 6_cn_eng_mixed_cleansing | N/A（串行） | N/A | ✅ `_process_rows` | ✅ |
+| 6_cn_eng_mixed_cleansing | ✅ id-window | ✅ `_run_thread_on_id_ranges` | ✅ `_process_id_range` | ✅ |
 | 7_cn_pure_cleansing | ✅ | ✅ | ✅ `_task_clean_name` | ✅ |
-| 8_eng_pure_cleansing | N/A（串行） | N/A | ✅ `_process_rows` | ✅ |
-| 9_none_lang_cleansing | N/A（串行） | N/A | ✅ `_process_rows` | ✅ |
+| 8_eng_pure_cleansing | ✅ id-window | ✅ `_run_thread_on_id_ranges` | ✅ `_process_id_range` | ✅ |
+| 9_none_lang_cleansing | ✅ id-window | ✅ `_run_thread_on_id_ranges` | ✅ `_process_id_range` | ✅ |
 | 10_classify | ✅ | ✅ | ✅ `_process_range` | ✅ |
 | 11_cn_match | N/A（SQL批量） | N/A | N/A | ✅ |
 
@@ -161,7 +161,7 @@
 
 | Worker | 分批提交 | 逐条回退 | 问题 |
 |--------|----------|----------|------|
-| 1_standard | ❌ 逐条 upsert | N/A | 无分批，每条独立 upsert，性能差 |
+| 1_standard | 🟡 `commit=False` 统一提交 | 🟡 savepoint 单条隔离 | 已减少逐条 commit；batch_upsert API 待补 |
 | 2_cde_trial | ✅ `_READ_BATCH_SIZE=1000` | ❌ 批量失败直接计 error | 无逐条回退 |
 | 3_ctr | ✅ `_READ_BATCH_SIZE=1000` | ❌ 同上 | 无逐条回退 |
 | 4_institution_name | ✅ `_BATCH_SIZE=1000` | ❌ 逐条异常计 error 但无回退写 | 部分符合 |
@@ -264,13 +264,17 @@ self.logger.info("  task name: {}", name)
 self.logger.info("  thread_count: {}", max(1, thread_count))
 ```
 
-#### 🔴 P0：6/8/9_cleansing 串行处理性能瓶颈
+#### 🔴 P0：6/8/9_cleansing 串行处理性能瓶颈 ✅ 已修复
 
 6_cn_eng_mixed、8_eng_pure、9_none_lang_cleansing 三个 Worker 采用串行逐条处理模式，数据量大时效率低。其中 8_eng_pure 约 23 万条记录全量加载到内存后串行处理，是明显的性能瓶颈。
 
-#### 🔴 P0：1_standard 逐条 upsert 性能问题
+**修复结果**：三个 Worker 已改为 `count_candidates` + `get_candidate_id_bounds` 统计边界，使用 `split_task_ranges(..., start_index=min_id)` 切 id 段，并在线程内通过 `fetch_candidate_entities_id_window` keyset 小批读取处理。
 
-[1_standard/run.py](file:///d:/projects/trials/trials-spider/apps/investigator/workers/1_standard/run.py) 的 `_process_range` 中对每条记录单独调用 `investigators_repo.upsert()`，没有使用批量写入，在大量数据时 SQLite 写锁竞争严重。
+#### 🔴 P0：1_standard 逐条 upsert 性能问题 🟡 部分完成
+
+[1_standard/run.py](file:///d:/projects/trials/trials-spider/apps/investigator/workers/1_standard/run.py) 的 `_process_range` 原先对每条记录单独调用 `investigators_repo.upsert()`，没有使用批量写入，在大量数据时 SQLite 写锁竞争严重。
+
+**当前进展**：已改为 `write_session.begin_nested()` + `investigators_repo.upsert(..., commit=False)`，线程结束时由 `session_scope(cfg)` 统一提交，减少逐条 commit；单条失败只回滚 savepoint，不影响同线程其他记录。尚未新增 `TrialInvestigatorRepository.batch_upsert`。
 
 #### 🟡 P1：2_cde_trial / 3_ctr 批量写入无逐条回退
 
@@ -283,9 +287,11 @@ except Exception as exc:
     logger.exception(...)
 ```
 
-#### 🟡 P1：6/8/9_cleansing 全量加载到内存
+#### 🟡 P1：6/8/9_cleansing 全量加载到内存 ✅ 已修复
 
 [6_cn_eng_mixed_cleansing/run.py](file:///d:/projects/trials/trials-spider/apps/investigator/workers/6_cn_eng_mixed_cleansing/run.py#L63)、[8_eng_pure_cleansing/run.py](file:///d:/projects/trials/trials-spider/apps/investigator/workers/8_eng_pure_cleansing/run.py#L63)、[9_none_lang_cleansing/run.py](file:///d:/projects/trials/trials-spider/apps/investigator/workers/9_none_lang_cleansing/run.py#L62) 使用 `fetch_all_by_category` 一次性加载全量数据到内存。当数据量增长时（如 eng_pure 23 万条），内存占用可能成为问题。
+
+**修复结果**：三者均已移除 `fetch_all_by_category()` 主流程，改为线程内按 id-window 小批读取候选实体。
 
 #### 🟡 P1：7_cn_pure_cleansing 全量加载 + 内存切片
 
@@ -359,9 +365,11 @@ class ClassifyWorker(BaseWorker):
 
 同时为 `_process_range` 内的 `if`/`for` 补充中文单行注释。
 
-#### 3.1.2 6/8/9_cleansing 改造为 id-window 多线程模式
+#### 3.1.2 6/8/9_cleansing 改造为 id-window 多线程模式 ✅ 已完成
 
 **问题**：串行处理 + 全量加载，性能瓶颈明显。
+
+**实施结果**：`6_cn_eng_mixed_cleansing`、`8_eng_pure_cleansing`、`9_none_lang_cleansing` 已增加 `thread_count`、`batch_size` 配置，按 id 范围多线程处理，每个线程使用 keyset 分批读取并批量提交。
 
 **方案**：参照 5_normalize_name / 10_classify 的 id-window 分页模式改造：
 
@@ -404,9 +412,11 @@ def _execute_steps(self) -> dict[str, Any]:
 - 多线程并行，8 线程下理论提速 4-6 倍
 - 进度条更准确
 
-#### 3.1.3 1_standard 改用批量 upsert
+#### 3.1.3 1_standard 改用批量 upsert 🟡 部分完成
 
-**问题**：逐条 upsert 导致 SQLite 写锁竞争严重。
+**原问题**：逐条 upsert 导致 SQLite 写锁竞争严重。
+
+**当前实现**：已使用 `commit=False` + savepoint + 外层 `session_scope` 统一提交，解决每条独立 commit 的主要性能问题；后续仍可继续补 `batch_upsert` API，把 Python 侧逐条 upsert 合并为 Repository 批量方法。
 
 **方案**：参照 2_cde_trial 的模式，先收集批量记录再调用 `batch_upsert`：
 
@@ -600,9 +610,9 @@ CATEGORY_NONE_LANG = "none_lang"
 
 各 Worker 改为 `from constants import CATEGORY_CN_PURE` 等。
 
-#### 3.3.4 6/8/9_cleansing 步骤 3 的预规范化可合并
+#### 3.3.4 6/8/9_cleansing 步骤 3 的预规范化可合并 ✅ 已完成
 
-6_cn_eng_mixed_cleansing 和 8_eng_pure_cleansing 的步骤 3 对 `clean_name` 做了预规范化（`normalize_name`），但步骤 4 的清洗函数内部也会做归一化。可评估是否可以去掉步骤 3，将预规范化逻辑合并到清洗函数中，减少一次全量遍历。
+6_cn_eng_mixed_cleansing 和 8_eng_pure_cleansing 原步骤 3 对 `clean_name` 做预规范化（`normalize_name`），但步骤 4 的清洗函数内部也会做归一化。当前已取消独立全量预规范化步骤，将 `normalize_name` 合并到线程内 id-window 小批处理流程中，避免额外全量遍历。
 
 ---
 
@@ -611,10 +621,10 @@ CATEGORY_NONE_LANG = "none_lang"
 | 编号 | 优先级 | 类别 | Worker/模块 | 问题 | 建议 |
 |------|--------|------|-------------|------|------|
 | 1 | 🔴高 | 规范 | 10_classify | 全英文 docstring 和日志 | 统一改为中文 |
-| 2 | 🔴高 | 性能 | 6/8/9_cleansing | 串行处理 + 全量加载 | 改为 id-window 多线程 |
-| 3 | 🔴高 | 性能 | 1_standard | 逐条 upsert | 改为批量 upsert + 逐条回退 |
+| 2 | 🔴高 | 性能 | 6/8/9_cleansing | 串行处理 + 全量加载 ✅ 已修复 | 已改为 id-window 多线程 |
+| 3 | 🔴高 | 性能 | 1_standard | 逐条 upsert 🟡 部分完成 | 已统一提交 + savepoint 隔离；batch_upsert 待补 |
 | 4 | 🟡中 | 安全 | 2_cde_trial / 3_ctr | 批量写入无逐条回退 | 增加逐条回退逻辑 |
-| 5 | 🟡中 | 内存 | 6/8/9_cleansing | 全量加载到内存 | 配合 #2 改为分页 |
+| 5 | 🟡中 | 内存 | 6/8/9_cleansing | 全量加载到内存 ✅ 已修复 | 已配合 #2 改为分页 |
 | 6 | 🟡中 | 内存 | 7_cn_pure_cleansing | 全量加载 + 内存切片 | 改为 id-window 模式 |
 | 7 | 🟡中 | 一致性 | 4_institution_name / 5_normalize_name | 使用 init_db + get_session_local | 统一为 session_scope |
 | 8 | 🟡中 | 体验 | 5_normalize_name / 10_classify | 进度条总量使用 id 跨度 | 改为真实记录数 |

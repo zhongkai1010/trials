@@ -190,7 +190,7 @@ apps/cde/
 | Worker | 分批提交 | 逐条回退 | 结果 |
 |--------|:---:|:---:|:---:|
 | AcceptWorker | ✅ `repo.upsert_batch` | ❌ 无逐条回退 | 不符合 |
-| AcceptReviewWorker | ❌ 逐条 `_upsert_one` | — | 见 2.2.2 |
+| AcceptReviewWorker | ✅ 单页批量 `_upsert_page_records` | ✅ 批量失败逐条回退 | 已完成 |
 | 其余 Worker | ✅ `repo.upsert_batch` | ❌ 无逐条回退 | 不符合 |
 
 #### 2.1.7 run.py 中 if/for/函数调用单行中文注释
@@ -246,24 +246,25 @@ finally:
     pbar.close()
 ```
 
-#### 2.2.2 AcceptReviewWorker 逐条写入性能问题（高优先级）
+#### 2.2.2 AcceptReviewWorker 逐条写入性能问题（高优先级）✅ 已完成
 
-**问题**：`AcceptReviewWorker._process_page_range` 中对每条 record 调用 `_upsert_one`，每条记录独立创建 session 和 commit，性能极差。
+**原问题**：`AcceptReviewWorker._process_page_range` 中对每条 record 调用 `_upsert_one`，每条记录独立创建 session 和 commit，性能极差。
 
 ```python
-# 当前代码（逐条写入）
+# 原代码（逐条写入）
 for rec in records:
     inc, skp = AcceptReviewWorker._upsert_one(cfg, rec, logger)
     inserted += inc
     skipped += skp
 ```
 
-**建议**：改为批量写入，与 AcceptWorker 保持一致：
+**修复结果**：已改为单页批量写入，并在批量失败时逐条回退；线程内使用 `session_scope(cfg)`，避免反复 `init_db()` 切换全局引擎。
 
 ```python
-inc, skp = AcceptReviewWorker._upsert_batch(cfg, records, logger)
+inc, skp, fail = AcceptReviewWorker._upsert_page_records(cfg, records, logger)
 inserted += inc
 skipped += skp
+err += fail
 ```
 
 #### 2.2.3 `_upsert_batch` 中无意义的 `except Exception: raise`（中优先级）
@@ -311,7 +312,7 @@ except Exception:
 - 所有索引名从 `cde_consultation_*` 更新为 `cde_conditional_*`
 - 下游 company/drug/syn_mysql Worker 引用同步更新
 
-#### 2.2.7 聚合 Worker 全量加载内存风险（高优先级）
+#### 2.2.7 聚合 Worker 全量加载内存风险（高优先级）🟡 部分完成
 
 **问题**：`AcceptTimelineWorker._process_table` 和 `CompanyTimelineWorker._process_table` 使用 `repo.list_by(limit=-1)` 一次性加载整张表的所有行到内存。当数据量增长到数万条时，可能导致内存溢出。
 
@@ -329,11 +330,15 @@ while True:
     offset += BATCH_SIZE
 ```
 
-#### 2.2.8 `_build_default_event_date_map` 全量加载两张表（高优先级）
+**当前进展**：`17_timeline_accept` 和 `18_timeline_company` 已改为 `count_all()` 后按 `_READ_BATCH_SIZE=1000` 分页读取源表，并按 `_INSERT_BATCH_SIZE=1000` 分片插入目标时间线表，避免源表行和目标 records 在内存中全量累积。
+
+#### 2.2.8 `_build_default_event_date_map` 全量加载两张表（高优先级）✅ 已完成
 
 **问题**：该函数同时加载 `cde_default` 和 `cde_accept` 两张表的全量数据到内存，构建映射字典。随着数据增长，内存压力倍增。
 
 **建议**：改用 SQL JOIN 或子查询，在数据库层完成映射计算，避免全量加载。
+
+**修复结果**：已在 `CDEAcceptRepository` 增加 `get_acceptance_date_map()`，时间线 Worker 先分页收集 `cde_default.accept_id`，再按 IN 小批量查询 `cde_accept.acceptance_date`，不再全量加载 `cde_accept`。
 
 #### 2.2.9 ProblemWorker 配置了 thread_count 但未使用（低优先级）
 
@@ -360,32 +365,34 @@ while True:
 
 ### 3.1 高优先级优化
 
-#### 3.1.1 AcceptReviewWorker 批量写入改造
+#### 3.1.1 AcceptReviewWorker 批量写入改造 ✅ 已完成
 
-**现状**：逐条 `_upsert_one`，每条记录独立 init_db + session + commit
+**原现状**：逐条 `_upsert_one`，每条记录独立 init_db + session + commit
 
-**优化方案**：
+**实施结果**：
 
 1. 删除 `_upsert_one` 方法
-2. 新增 `_upsert_batch` 方法，与 AcceptWorker 保持一致
-3. `_process_page_range` 中改为批量调用
+2. 新增 `_upsert_page_records` 方法，按单页 records 批量写入
+3. `CDEAcceptReviewRepository` 新增 `upsert_many`
+4. 批量写入失败时逐条回退，单条失败计入 error
 
 ```python
-# 改造前
+# 原代码
 for rec in records:
     inc, skp = AcceptReviewWorker._upsert_one(cfg, rec, logger)
     inserted += inc
     skipped += skp
 
-# 改造后
-inc, skp = AcceptReviewWorker._upsert_batch(cfg, records, logger)
+# 现代码
+inc, skp, fail = AcceptReviewWorker._upsert_page_records(cfg, records, logger)
 inserted += inc
 skipped += skp
+err += fail
 ```
 
 **预期收益**：写入性能提升 10-50 倍（取决于单页记录数）
 
-#### 3.1.2 聚合 Worker 分批读取改造
+#### 3.1.2 聚合 Worker 分批读取改造 🟡 部分完成
 
 **现状**：`repo.list_by(limit=-1)` 全量加载
 
@@ -414,7 +421,9 @@ def _process_table(self, cfg, repo_cls, process_func, process_kwargs=None):
 
 **预期收益**：内存占用从 O(全表) 降至 O(批次大小)
 
-#### 3.1.3 `_build_default_event_date_map` SQL 化
+**实施结果**：`AcceptTimelineWorker._process_table` 与 `CompanyTimelineWorker._process_table` 已落地分页读取 + 分批插入；后续若需要可继续把分页读取能力下沉为 Repository 通用 `iter_by_batch`。
+
+#### 3.1.3 `_build_default_event_date_map` SQL 化 ✅ 已完成
 
 **现状**：Python 层加载两张表全量数据，构建映射
 
@@ -435,6 +444,8 @@ def get_event_date_map(self) -> dict[str, str]:
 ```
 
 **预期收益**：避免全量加载，查询效率提升数倍
+
+**实施结果**：本轮采用 Repository 分批 IN 查询替代全量加载，查询范围限定为 `cde_default` 实际涉及的 accept_id，达到避免 Python 端全表扫描 `cde_accept` 的目标。
 
 #### 3.1.4 浏览器资源释放统一修复
 

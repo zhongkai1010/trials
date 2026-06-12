@@ -154,11 +154,11 @@ if __name__ == "__main__":
 - 若归类步骤确实无需多线程（受 SQLite 写锁限制），移除 `thread_count` 配置项，避免误导
 - 若数据量增大后需要并行，可对读操作（如 `build_dmfw_flat_rows` 的数据构建阶段）使用多线程，写操作保持单线程批量提交
 
-#### 2.1.3 批量写入缺少分批提交 + 逐条回退 🔴
+#### 2.1.3 批量写入缺少分批提交 + 逐条回退 🔴 🟡 部分完成
 
 **规范要求**：批量写入必须分批提交 + 逐条回退，单批异常不丢整批数据。
 
-**现状**：
+**原现状**：
 
 | 位置 | 问题 |
 |------|------|
@@ -170,6 +170,8 @@ if __name__ == "__main__":
 | `RegionCountryCodeRepository.upsert_many` | 逐条 `get_or_none` + `session.add`，最后统一 commit |
 | `RegionDmfwMcaRepository.upsert_many` | 同上 |
 | `RegionXzqhMcaRepository.insert_many` | 同上 |
+
+**当前进展**：`ClassificationWorker` 写入 `region_standard_flat` 的主路径已改为批量操作：country_code/xzqh 使用 `upsert_many_skip_existing`，dmfw 使用路径 id 映射 + `update_code_and_type_many`，邮编写入使用 `update_postal_code_many`。逐条回退机制尚未覆盖所有 region Repository 写入方法，因此该项标记为部分完成。
 
 **建议**：
 
@@ -364,7 +366,7 @@ TARGET_LEVEL_STREET = "street"
 
 **建议**：补充完整的 docstring。
 
-#### 2.2.8 RegionStandardFlatRepository.upsert 逐条 commit 性能极差 🔴
+#### 2.2.8 RegionStandardFlatRepository.upsert 逐条 commit 性能极差 🔴 ✅ 已完成
 
 **位置**：`database/repositories/region_standard_flat.py` 第 40-103 行
 
@@ -375,9 +377,9 @@ def upsert(self, row, logger=None) -> str:
     return "inserted"
 ```
 
-**问题**：每次 upsert 都执行一次 `commit()`，在 `ClassificationWorker` 中逐条调用时，数千条数据意味着数千次磁盘写入，严重影响性能。
+**原问题**：每次 upsert 都执行一次 `commit()`，在 `ClassificationWorker` 中逐条调用时，数千条数据意味着数千次磁盘写入，严重影响性能。
 
-**建议**：增加 `batch_upsert` 方法，支持批量写入 + 统一 commit：
+**修复结果**：`RegionStandardFlatRepository` 已新增 `upsert_many_skip_existing`，`ClassificationWorker._step_country_code`、`_step_xzqh`、`_step_dmfw` 已改为批量插入不存在路径，避免逐条 `upsert()` + commit。
 
 ```python
 def batch_upsert(self, rows: list[dict], logger=None) -> int:
@@ -390,13 +392,13 @@ def batch_upsert(self, rows: list[dict], logger=None) -> int:
     return inserted
 ```
 
-#### 2.2.9 RegionStandardFlatRepository.update_postal_code 逐条 commit 🔴
+#### 2.2.9 RegionStandardFlatRepository.update_postal_code 逐条 commit 🔴 ✅ 已完成
 
 **位置**：`database/repositories/region_standard_flat.py` 第 173-180 行
 
-**问题**：同上，每条邮编更新都独立 commit。
+**原问题**：同上，每条邮编更新都独立 commit。
 
-**建议**：增加 `batch_update_postal_code` 方法，接受 `(row_id, postal_code)` 列表，统一更新后 commit。
+**修复结果**：已新增 `update_postal_code_many`，`ClassificationWorker._step_postal` 收集有效邮编后统一批量提交。
 
 #### 2.2.10 DmfwMcaWorker 步骤 3/4/5 可合并 🟢
 
@@ -418,7 +420,7 @@ html_filepath.write_text(page.content(), encoding="gbk")
 
 **建议**：在 `_save_html` 的 docstring 中补充编码选择原因（如"目标站页面为 GBK 编码，保存为 GBK 以保持原始字符"）。
 
-#### 2.2.12 ClassificationWorker._step_dmfw 中 N+1 查询问题 🔴
+#### 2.2.12 ClassificationWorker._step_dmfw 中 N+1 查询问题 🔴 ✅ 已完成
 
 **位置**：`workers/4_classification/run.py` 第 248-268 行
 
@@ -431,22 +433,17 @@ for r in dmfw_rows:
         status = flat_repo.upsert(r, self.logger)          # 每条都插入+commit
 ```
 
-**问题**：典型的 N+1 查询模式。对于 dmfw 数千条记录，每条至少执行 2 次数据库操作（1 次查询 + 1 次写入），总计上万次数据库交互。
+**原问题**：典型的 N+1 查询模式。对于 dmfw 数千条记录，每条至少执行 2 次数据库操作（1 次查询 + 1 次写入），总计上万次数据库交互。
 
-**建议**：
-1. 预加载 `region_standard_flat` 中已有记录到内存字典
-2. 批量判断是更新还是插入
-3. 分批执行写入操作
+**修复结果**：已通过 `get_target_level_path_id_map` 预加载 `region_standard_flat` 中已有路径到 id 的映射，在内存中判断更新或插入，并分别批量提交。
 
-#### 2.2.13 ClassificationWorker._step_postal 中 N+1 查询问题 🔴
+#### 2.2.13 ClassificationWorker._step_postal 中 N+1 查询问题 🔴 🟡 部分完成
 
 **位置**：`workers/4_classification/run.py` 第 306-338 行
 
-**问题**：同上，每条城市/区县记录都执行一次 `xzqh_repo.get_postal_code_for_city/district` 查询 + 一次 `flat_repo.update_postal_code` 更新。
+**原问题**：同上，每条城市/区县记录都执行一次 `xzqh_repo.get_postal_code_for_city/district` 查询 + 一次 `flat_repo.update_postal_code` 更新。
 
-**建议**：
-1. 预加载 xzqh 邮编映射到内存字典
-2. 批量更新邮编
+**当前进展**：`flat_repo.update_postal_code` 已改为收集后调用 `update_postal_code_many` 批量更新，消除了逐条更新 commit；`xzqh_repo.get_postal_code_for_city/district` 仍为逐条查询，后续可继续预加载 xzqh 邮编映射。
 
 ### 2.3 问题汇总表
 
@@ -454,7 +451,7 @@ for r in dmfw_rows:
 |------|--------|------|------|------|
 | 2.1.1 | 🟡 | 规范 | 缺少独立运行入口 main.py | 所有 Worker 目录 |
 | 2.1.2 | 🟡 | 规范 | thread_count 配置未使用 | 4_classification/run.py |
-| 2.1.3 | 🔴 | 规范 | 批量写入缺少分批提交+逐条回退 | 多处 |
+| 2.1.3 | 🔴 | 规范 | 批量写入缺少分批提交+逐条回退 🟡 部分完成 | 多处 |
 | 2.1.4 | 🟡 | 规范 | if/for 缺少单行中文注释 | 4_classification/run.py |
 | 2.1.5 | 🟡 | 规范 | 函数排序不符合自底向上 | 所有 Worker run.py |
 | 2.1.6 | 🟢 | 规范 | 浏览器线程隔离（当前单线程无影响） | 1_country_code, 3_xzqh_mca |
@@ -465,12 +462,12 @@ for r in dmfw_rows:
 | 2.2.5 | 🟡 | 缺陷 | 未使用的函数和导入 | parser_xzqh.py |
 | 2.2.6 | 🟡 | 缺陷 | 常量重复定义 | region_standard_flat.py |
 | 2.2.7 | 🟡 | 缺陷 | Repository docstring 为 TBD | 多个 Repository |
-| 2.2.8 | 🔴 | 性能 | upsert 逐条 commit | region_standard_flat.py |
-| 2.2.9 | 🔴 | 性能 | update_postal_code 逐条 commit | region_standard_flat.py |
+| 2.2.8 | 🔴 | 性能 | upsert 逐条 commit ✅ 已完成 | region_standard_flat.py |
+| 2.2.9 | 🔴 | 性能 | update_postal_code 逐条 commit ✅ 已完成 | region_standard_flat.py |
 | 2.2.10 | 🟢 | 设计 | DmfwMca 步骤 3/4/5 可合并 | 2_dmfw_mca/run.py |
 | 2.2.11 | 🟢 | 文档 | GBK 编码未文档化 | 3_xzqh_mca/run.py |
-| 2.2.12 | 🔴 | 性能 | _step_dmfw N+1 查询 | 4_classification/run.py |
-| 2.2.13 | 🔴 | 性能 | _step_postal N+1 查询 | 4_classification/run.py |
+| 2.2.12 | 🔴 | 性能 | _step_dmfw N+1 查询 ✅ 已完成 | 4_classification/run.py |
+| 2.2.13 | 🔴 | 性能 | _step_postal N+1 查询 🟡 部分完成 | 4_classification/run.py |
 
 ---
 
@@ -804,15 +801,15 @@ if not (new_country or new_xzqh or new_dmfw):
 
 | 优先级 | 编号 | 优化项 | 预期收益 |
 |--------|------|--------|---------|
-| 🔴 | 3.1.1 | ClassificationWorker 批量写入优化 | 执行时间缩短 5-10 倍 |
-| 🔴 | 3.1.2 | 邮编反查批量优化 | 执行时间缩短 10 倍+ |
+| 🔴 | 3.1.1 | ClassificationWorker 批量写入优化 ✅ 已完成 | 执行时间缩短 5-10 倍 |
+| 🔴 | 3.1.2 | 邮编反查批量优化 🟡 部分完成 | 执行时间缩短 10 倍+ |
 | 🔴 | 3.1.3 | Repository upsert_many 批量查询优化 | 执行时间缩短 3-5 倍 |
 | 🔴 | 2.2.1 | 修正 config.ini 注释错误 ✅ 已修复 | 消除误导 |
 | 🔴 | 2.2.2 | 统一 import 路径 ✅ 已修复 | 消除运行时风险 |
-| 🔴 | 2.2.8 | upsert 逐条 commit → 批量 commit | 性能提升显著 |
-| 🔴 | 2.2.9 | update_postal_code 逐条 commit → 批量 | 性能提升显著 |
-| 🔴 | 2.2.12 | _step_dmfw N+1 查询优化 | 性能提升显著 |
-| 🔴 | 2.2.13 | _step_postal N+1 查询优化 | 性能提升显著 |
+| 🔴 | 2.2.8 | upsert 逐条 commit → 批量 commit ✅ 已完成 | 性能提升显著 |
+| 🔴 | 2.2.9 | update_postal_code 逐条 commit → 批量 ✅ 已完成 | 性能提升显著 |
+| 🔴 | 2.2.12 | _step_dmfw N+1 查询优化 ✅ 已完成 | 性能提升显著 |
+| 🔴 | 2.2.13 | _step_postal N+1 查询优化 🟡 部分完成 | 性能提升显著 |
 | 🟡 | 2.1.1 | 补充 Worker main.py | 规范合规 |
 | 🟡 | 2.1.2 | 移除或使用 thread_count | 消除误导配置 |
 | 🟡 | 2.1.4 | 补充单行中文注释 | 可读性提升 |
@@ -836,7 +833,7 @@ if not (new_country or new_xzqh or new_dmfw):
 ## 附录：建议实施顺序
 
 1. **第一阶段（紧急修复）**：~~修正 config.ini 注释、统一 import 路径~~ ✅ 已完成 — 风险最低，立即可做
-2. **第二阶段（性能优化）**：Repository 批量方法 + ClassificationWorker N+1 查询优化 — 收益最大
+2. **第二阶段（性能优化）**：Repository 批量方法 + ClassificationWorker N+1 查询优化 — 🟡 已部分完成（standard_flat 批量写入与 dmfw N+1 已完成，xzqh 邮编预加载待处理）
 3. **第三阶段（规范合规）**：补充 main.py、函数排序、注释补全 — 提升代码规范性
 4. **第四阶段（代码质量）**：消除重复、去除 utils 数据库依赖、补全 docstring — 提升可维护性
 5. **第五阶段（设计优化）**：浏览器逻辑合并、增量模式等 — 锦上添花

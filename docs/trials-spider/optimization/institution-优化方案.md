@@ -249,15 +249,15 @@ with sync_playwright() as playwright:
         browser.close()
 ```
 
-##### 问题 4：Worker 1 缺少批量写入安全机制 🔴高
+##### 问题 4：Worker 1 缺少批量写入安全机制 🔴高 🟡 部分完成
 
-Worker 1 (`StandardWorker._task_write_db`) 在循环中逐条调用 `standard_repo.upsert()`，每条记录独立事务，存在以下问题：
+Worker 1 (`StandardWorker._task_write_db`) 原先在循环中逐条调用 `standard_repo.upsert()`，每条记录独立事务，存在以下问题：
 
 - **性能**：无批量提交，大量记录时逐条 commit 效率低
 - **安全性**：无分批提交 + 逐条回退机制，单条失败直接计入 error，无重试
 
 ```python
-# 当前实现（逐条 upsert，无批量）
+# 原实现（逐条 upsert，无批量）
 for item in grouped_by_clean.values():
     try:
         result = standard_repo.upsert(...)  # 每条独立事务
@@ -265,7 +265,7 @@ for item in grouped_by_clean.values():
         error += 1
 ```
 
-**建议**：参照 Worker 2/3 的 `_flush_upsert_batch` 模式，改为分批提交 + 逐条回退。
+**当前进展**：已改为 `session_scope(standard_config)` + `standard_repo.upsert(..., commit=False)`，由外层会话统一提交；每条写入包裹 `session.begin_nested()` savepoint，单条失败只回滚当前记录，不影响同批其他记录。尚未新增独立 `batch_upsert` API，因此该项标记为部分完成。
 
 ##### 问题 5：Worker 13 `_process_range` 忽略 `cfg` 参数 🟢低
 
@@ -382,9 +382,11 @@ from .run import StandardWorker, StandardConfig
 
 ### 3.1 性能优化
 
-#### 优化 1：Worker 1 改为批量 upsert 🔴高
+#### 优化 1：Worker 1 改为批量 upsert 🔴高 🟡 部分完成
 
-**现状**：`StandardWorker._task_write_db` 逐条调用 `standard_repo.upsert()`，每条独立事务，处理数万条记录时效率低。
+**原现状**：`StandardWorker._task_write_db` 逐条调用 `standard_repo.upsert()`，每条独立事务，处理数万条记录时效率低。
+
+**当前实现**：已将 `TrialInstitutionRepository.upsert` 增加 `commit` 参数，Worker 1 写入时使用 `commit=False` 和 savepoint 隔离单条异常，最终由 `session_scope` 统一提交，减少逐条 commit。
 
 **优化方案**：
 
@@ -626,7 +628,7 @@ __all__ = ["StandardWorker", "StandardConfig"]
 
 | 优先级 | 编号 | 优化项 | 预期收益 | 实施难度 |
 |--------|------|--------|----------|----------|
-| 🔴高 | 1 | Worker 1 改为批量 upsert | 写入性能 3-5x | 中 |
+| 🔴高 | 1 | Worker 1 改为批量 upsert 🟡 部分完成 | 写入性能 3-5x | 中 |
 | 🔴高 | 4 | 修复 utils docstring 引用 | 消除误导 | 低 |
 | 🟡中 | 2 | 补充 run.py 中文注释 | 可读性 | 低（逐文件） |
 | 🟡中 | 3 | 浏览器 Worker 显式关闭 context | 资源安全 | 低 |
@@ -658,7 +660,7 @@ __all__ = ["StandardWorker", "StandardConfig"]
 
 ### 阶段二：健壮性提升（2-3 天）
 
-1. Worker 1 改为批量 upsert + 逐条回退
+1. Worker 1 改为批量 upsert + 逐条回退 🟡 部分完成（已统一提交 + savepoint 隔离，batch_upsert API 待补）
 2. Worker 11 浏览器 context 显式关闭
 3. 统一所有 Worker 进度条生命周期
 4. Worker 11 增加页面加载重试

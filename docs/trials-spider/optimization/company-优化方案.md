@@ -222,11 +222,13 @@ def _flush_upsert_batch(repo, pending, stats, cfg, logger=None):
 
 **建议**：改为流式处理——每拉取一批 `_BATCH_SIZE` 条记录就交给 NMPA 匹配处理，处理完再拉下一批。这样浏览器会话可以跨批复用，内存占用也更可控。
 
-#### 缺陷 6：`CdeCompanyWorker._build_default_event_date_map` 全量加载 accept_id（低优先级）
+#### 缺陷 6：`CdeCompanyWorker._build_default_event_date_map` 全量加载 accept_id（低优先级）✅ 已优化
 
 **涉及**：[1_cde/run.py:717-753](file:///d:/projects/trials/trials-spider/apps/company/workers/1_cde/run.py#L717-753)
 
 **问题**：先查询全部 `cde_default.accept_id`，再分 chunk 查 `cde_accept`。当 `cde_default` 表很大时，全量加载 accept_id 到内存可能较慢。
+
+**当前进展**：已复用 `CDEAcceptRepository.get_acceptance_date_map()` 统一按 accept_id 分批查询受理日期，移除 Worker 内手写 chunk 查询逻辑；`cde_default.accept_id` 仍为必要输入集合，后续如数据继续增大可进一步改为 JOIN/流式查询。
 
 **建议**：改为直接用 SQL JOIN 一次性查询，避免两次查询和 Python 端分 chunk：
 
@@ -266,7 +268,7 @@ WHERE d.accept_id IS NOT NULL AND a.acceptance_date IS NOT NULL
 | 4 | 清洗 Worker 缺少单行中文注释 | 中 | 4-7, 10 | 补充 if/for/函数调用注释 |
 | 5 | `inserted` 语义在清洗场景不准确 | 中 | 4-7 | 文档说明或增加 `updated` 字段 |
 | 6 | 清洗 Worker category 更新策略不统一 | 低 | 4-7 | 统一为全部更新 |
-| 7 | `_build_default_event_date_map` 两次查询 | 低 | 1_cde | 改为 JOIN 一次查询 |
+| 7 | `_build_default_event_date_map` 两次查询 ✅ 已优化 | 低 | 1_cde | 已复用 Repository 分批查询；JOIN 可作为后续进一步优化 |
 | 8 | `load_config` docstring 不完整 | 低 | 4-8 | 补充 Returns 说明 |
 | 9 | `name_none_lang.py` 可内联 | 低 | 7_none_lang_cleansing | 考虑移除独立模块 |
 | 10 | `_submit` 闭包参数过多 | 低 | 1_cde | 可保持现状 |
@@ -347,7 +349,7 @@ def _process_range(start_id, end_id, thread_id, cfg, ...):
 
 **收益**：内存占用从 O(N) 降为 O(batch_size)；浏览器会话可跨批复用。
 
-#### 优化 3：`_build_default_event_date_map` 改为 JOIN 查询（低优先级）
+#### 优化 3：`_build_default_event_date_map` 改为 JOIN 查询（低优先级）🟡 部分完成
 
 **现状**：先查全部 `cde_default.accept_id`，再分 chunk 查 `cde_accept`。
 
@@ -374,6 +376,8 @@ def _build_default_event_date_map(cde_db_path):
                 pass
     return result
 ```
+
+**当前进展**：本轮先完成 Repository 化的分批 IN 查询，避免在 Worker 内全量扫描 `CDEAccept` 并重复维护 chunk 逻辑；是否改成 JOIN 可后续结合实际数据量再评估。
 
 **收益**：减少一次全表查询 + Python 端分 chunk 逻辑，SQL 端 JOIN 更高效。
 
@@ -468,7 +472,7 @@ for field in ("clean_name", "category", "country", "province", "city", "district
 | 中 | 3. NMPA Worker 流式分批处理 | 内存占用降低 | 中 | 需修改 nmpa_datasearch.py |
 | 中 | 4. 补充单行中文注释 | 可读性提升 | 低 | 无 |
 | 中 | 5. 抽取清洗 Worker 公共处理逻辑 | 减少约 150 行重复 | 中 | 需评估是否违反自包含原则 |
-| 低 | 6. `_build_default_event_date_map` 改 JOIN | 查询效率提升 | 低 | 低 |
+| 低 | 6. `_build_default_event_date_map` 改 JOIN 🟡 部分完成 | 查询效率提升 | 低 | 低 |
 | 低 | 7. `name_none_lang.py` 内联 | 减少一个文件 | 低 | 无 |
 | 低 | 8. `nmpa_datasearch.py` 拆分 | 可维护性提升 | 高 | 需大量 import 调整 |
 | 低 | 9. 清洗 Worker category 更新策略统一 | 行为一致性 | 低 | 低 |
