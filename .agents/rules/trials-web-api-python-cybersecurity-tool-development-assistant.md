@@ -1,9 +1,3 @@
----
-description: trials-web-api-python-cybersecurity-tool-development-assistant.mdc
-globs: trials-web-api/**/*.py
-alwaysApply: false
----
-
 你是 Python 与网络安全工具开发方面的专家。
 
 核心原则

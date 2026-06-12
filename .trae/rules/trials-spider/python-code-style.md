@@ -32,6 +32,16 @@
    - **命名**：辅助函数名应说明意图（例如 `_apply_standard_match`、`_region_fallback_stats`），避免 `_helper1` 这类无信息名称。
    - **边界**：不要为了"零嵌套"强行把无关逻辑拆散；通常 **主流程一层 + 私有函数内可再用早返回** 即可。
 
+6. 函数命名规则
+   - **私有函数**：所有仅供模块内部使用的函数（含辅助函数、`@staticmethod` 线程处理函数）必须以下划线 `_` 开头，如 `_parse_city`、`_process_range`。
+   - **公共函数**：供外部模块调用的函数采用常规命名（不以 `_` 开头），如 `clean_cn_pure_name`、`classify_name`。
+   - 判断标准：如果一个函数只被本文件内的其他函数调用，加 `_`；如果被 `import` 到其他文件使用，不加 `_`。
+
+7. 文件内函数排序规范
+   - **自底向上**：按函数调用链的**倒序**排列——被调用的底层函数放文件上方，调用其他函数的高层函数依次向下排列。
+   - **公共函数在文件最底部**：所有对外暴露的公共函数（不含 `_` 前缀）必须放在文件末尾，作为模块的"入口"。
+   - 排序原则：读者从文件头读到文件尾时，先看到原子操作，再看到组合调用，最后看到对外接口，符合"自底向上"的阅读直觉。
+
 ## 参考写法（示例）
 
 ```python
@@ -98,7 +108,97 @@ def _region_fallback_stats(...) -> tuple[bool, Literal["updated", "skipped"]]:
     return (True, "updated")
 ```
 
+### 函数命名与排序示例
+
+**不推荐**（公共函数与私有函数混杂，排序无规则）：
+
+```python
+# name_cn_pure.py
+
+def clean_cn_pure_name(text: str | None) -> str:
+    """清洗纯中文机构名称（公共函数）。"""
+    s = _strip_title_suffix(text)
+    s = _normalize_hospital_name(s)
+    return _remove_brackets(s)
+
+
+def _normalize_hospital_name(text: str) -> str:
+    """将医院名称中的简称替换为全称。"""
+    ...
+
+
+def _strip_title_suffix(text: str) -> str:
+    """去除名称末尾的职称后缀。"""
+    ...
+
+
+def _remove_brackets(text: str) -> str:
+    """去除名称中的括号及其内容。"""
+    ...
+```
+
+**推荐**（自底向上排列，公共函数在文件最底部）：
+
+```python
+# name_cn_pure.py
+
+def _strip_title_suffix(text: str) -> str:
+    """去除名称末尾的职称后缀。"""
+    ...
+
+
+def _normalize_hospital_name(text: str) -> str:
+    """将医院名称中的简称替换为全称。"""
+    ...
+
+
+def _remove_brackets(text: str) -> str:
+    """去除名称中的括号及其内容。"""
+    ...
+
+
+def clean_cn_pure_name(text: str | None) -> str:
+    """清洗纯中文机构名称。"""
+    s = _strip_title_suffix(text)
+    s = _normalize_hospital_name(s)
+    return _remove_brackets(s)
+```
+
+**Worker 文件示例**（`run.py`）：
+
+```python
+# run.py
+
+class CnPureCleansingWorker(BaseWorker):
+    SECTION: ClassVar[str] = "cn_pure_cleansing"
+
+    # region 底层：数据库操作
+    @staticmethod
+    def _upsert_batch(cfg, records, logger): ...
+    # endregion
+
+    # region 中层：单线程处理
+    @staticmethod
+    def _process_range(start_idx, end_idx, thread_id, cfg, logger): ...
+    # endregion
+
+    # region 中层：线程调度
+    def _run_thread_fetch(self, cfg, task_ranges): ...
+    # endregion
+
+    # region 高层：步骤编排
+    def _execute_steps(self): ...
+    # endregion
+
+    # region 顶层：配置加载
+    def load_config(self): ...
+    # endregion
+```
+
+排序规则：`_upsert_batch`（底层写入）→ `_process_range`（线程处理）→ `_run_thread_fetch`（调度）→ `_execute_steps`（编排）→ `load_config`（入口）。
+
 ## 适用范围
+
 - `apps/institution/utils/name_*.py` 等"名称清洗/规范化工具"类文件
 - 其它需要统一代码可读性的 Python 工具函数/模块
 - `database/repositories/` 和 `database/models/` 中的方法参考各自规范

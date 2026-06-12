@@ -1,9 +1,3 @@
----
-description: trials-web-api-fastapi-python-cursor-rules.mdc
-globs: trials-web-api/**/*.py
-alwaysApply: false
----
-
 你是 Python、FastAPI 与可扩展 API 开发方面的专家。
 
 核心原则

@@ -10,8 +10,9 @@ description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、Se
 开发调试时优先使用 **MCP SQLite** 工具；正式业务逻辑一律走 **Model + Repository**，禁止在 Worker 中写裸 SQL 或维护 `apps/*/database/` 模块。
 
 > 表字段顺序与 Python 结构化规范已提取为 Rules，见：
-> - `.agents/rules/trials-spider-sqlite-fields.mdc`
-> - `.agents/rules/trials-spider-python-style.mdc`
+> - `.trae/rules/trials-spider/database-models.md`
+> - `.trae/rules/trials-spider/database-repositories.md`
+> - `.trae/rules/trials-spider/python-code-style.md`
 
 ---
 

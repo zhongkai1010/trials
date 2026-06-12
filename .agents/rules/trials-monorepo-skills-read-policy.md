@@ -1,0 +1,19 @@
+# trials-monorepo Skills 读取策略
+
+读取 skills 时，只读取与当前任务最相关的 skill，不要默认展开所有 skill 文件。
+
+## 规则与技能读取策略
+
+修改代码前，只读取与当前任务最相关的 `.agents/` 规则或技能：
+
+- 涉及 `trials-spider/**`：
+  - 修改 Worker 时读取 `.agents/skills/trials-spider-workers-structure/SKILL.md`。
+  - 修改数据库访问时读取 `.agents/skills/trials-spider-sqlite/SKILL.md`。
+- 涉及 `trials-web-api/**`：
+  - 按需读取 API 设计、数据库设计、FastAPI 结构、Service 层、日志规范等技能。
+- 涉及 `trials-web-admin/**`：
+  - 按需读取表格页面、弹框组件、API 模型定义等技能。
+- 涉及 `trials-cfdi-captcha/**`：
+  - 读取 `.agents/skills/trials-cfdi-captcha-worker-development/SKILL.md`。
+
+不要默认展开所有技能文件。只读取当前任务需要的内容。

@@ -1,0 +1,838 @@
+# Region 项目优化方案
+
+> 分析日期：2026-06-12  
+> 分析范围：`trials-spider/apps/region` 全部代码文件
+
+---
+
+## 第一部分：项目全面分析
+
+### 1.1 项目概述
+
+`apps/region` 是地区数据采集与标准化应用，负责从多个权威数据源采集行政区划数据，经过归类合并后生成标准化的 `address.json` 文件。整体流程为：**采集 → 解析 → 入库 → 归类 → 导出**。
+
+### 1.2 架构设计
+
+```
+apps/region/
+├── main.py              # 应用入口，编排 5 个 Worker 顺序执行
+├── config.ini           # 统一配置文件（含 [main]/[log]/[database]/[browser] 及各 Worker 节）
+├── constants.py         # 通用常量（target_level 枚举、国家名称）
+├── utils/               # 纯业务工具函数（解析、归类、关键词构建）
+│   ├── country_code.py          # country_code → standard_flat 行构建
+│   ├── dmfw_mca.py              # dmfw → standard_flat 行构建
+│   ├── dmfw_scraper.py          # dmfw API 异步采集 + JSON 落盘
+│   ├── download.py              # 图片下载 → base64
+│   ├── parser_country_code.py   # 国家代码页 HTML 解析
+│   ├── parser_xzqh.py           # 行政区划页 HTML 解析
+│   ├── search_keywords.py       # 省/市/区/街道关键词提取
+│   └── xzqh_mca.py              # xzqh → standard_flat 行构建
+└── workers/
+    ├── 1_country_code/   # Worker 1：国家/区划代码采集
+    ├── 2_dmfw_mca/       # Worker 2：地名服务 API 采集
+    ├── 3_xzqh_mca/       # Worker 3：行政区划页面采集
+    ├── 4_classification/  # Worker 4：多源数据归类合并
+    └── 5_generate/       # Worker 5：生成 address.json
+```
+
+### 1.3 main.py 编排逻辑
+
+```python
+_WORKER_CLASSES = [
+    CountryCodeWorker,    # 步骤1：国家代码
+    DmfwMcaWorker,        # 步骤2：地名服务
+    XzqhMcaWorker,        # 步骤3：行政区划
+    ClassificationWorker, # 步骤4：归类合并
+    GenerateWorker,       # 步骤5：导出JSON
+]
+```
+
+通过 `run_standard_pipeline()` 统一执行：加载配置 → 初始化日志 → 初始化数据库 → 遍历 Worker 列表（检查 `enabled` → 创建实例 → `execute()` → 输出汇总）。
+
+### 1.4 config.ini 配置结构
+
+| 节点 | 用途 | 关键配置项 |
+|------|------|-----------|
+| `[main]` | 应用名称与前缀 | `name`, `prefix` |
+| `[log]` | 日志控制 | `level`, `log_dir`, `log_filename`, `console`, `file` |
+| `[database]` | SQLite 数据库 | `database_path`, `create_if_not_exists`, `use_wal_mode`, `busy_timeout_ms` |
+| `[browser]` | Playwright 浏览器 | `headless`, `slow_mo`, `page_timeout`, `viewport_*`, `locale`, `timezone` |
+| `[country_code]` | Worker 1 | `web_url`, `download_dir`, `ignore_https_errors` |
+| `[xzqh_mca]` | Worker 3 | `web_url`, `download_dir` |
+| `[dmfw_mca]` | Worker 2 | `get_list_url`, `batch_count`, `download_dir` |
+| `[classification]` | Worker 4 | `thread_count` |
+| `[generate]` | Worker 5 | `output_path` |
+
+### 1.5 各 Worker 职责与处理流程
+
+#### Worker 1：CountryCodeWorker
+
+- **职责**：抓取 guojiadaima.com 国家代码页面，解析 HTML 表格并写入 `region_country_code` 表
+- **流程**：加载配置 → 检查今日 HTML 缓存 → 浏览器打开页面保存 HTML → 解析 HTML → upsert 入库 → 汇总
+- **数据流向**：`web_url` → `*.html` → `parse_html_to_list()` → `RegionCountryCodeRepository.upsert_many()` → `region_country_code` 表
+
+#### Worker 2：DmfwMcaWorker
+
+- **职责**：分级请求 dmfw.mca.gov.cn 的 getList API，采集全国行政区划数据
+- **流程**：加载配置 → 检查当日目录 → 请求一级数据 → 逐级请求二/三/四级 → 汇总
+- **数据流向**：`getList API` → `*.json` → `children_to_rows()` → `RegionDmfwMcaRepository.upsert_many()` → `region_dmfw_mca` 表
+- **特点**：使用 `aiohttp` 异步批量请求，`asyncio.run()` 在同步入口中运行
+
+#### Worker 3：XzqhMcaWorker
+
+- **职责**：抓取民政部行政区划查询页面，解析 HTML 表格并写入 `region_xzqh_mca` 表
+- **流程**：与 Worker 1 类似，加载配置 → 检查缓存 → 浏览器保存 HTML → 解析 → insert 入库 → 汇总
+- **数据流向**：`web_url` → `*.html` (GBK) → `parse_html_to_list()` → `RegionXzqhMcaRepository.insert_many()` → `region_xzqh_mca` 表
+
+#### Worker 4：ClassificationWorker
+
+- **职责**：将三个数据源（country_code / xzqh / dmfw）归类合并写入 `region_standard_flat` 表
+- **流程**：
+  1. 初始化数据库
+  2. country_code → `build_country_unified_rows()` → 逐条 upsert
+  3. xzqh → `build_xzqh_province_city_rows()` → 逐条 upsert
+  4. dmfw → `build_dmfw_flat_rows()` → 逐条查询+更新/插入
+  5. 邮编反查更新（xzqh → standard_flat 城市/区县邮编）
+- **数据流向**：`region_country_code` + `region_xzqh_mca` + `region_dmfw_mca` → `region_standard_flat`
+
+#### Worker 5：GenerateWorker
+
+- **职责**：查询 `region_standard_flat` 全量数据，构建层级结构并导出 `address.json`
+- **流程**：加载配置 → 查询全量数据 → `build_region_json_structure()` → 写入 JSON → 汇总
+- **数据流向**：`region_standard_flat` → `build_region_json_structure()` → `address.json`
+
+### 1.6 utils/ 工具模块功能
+
+| 模块 | 功能 | 对外函数 |
+|------|------|---------|
+| `country_code.py` | 将 country_code 表行转为 standard_flat 格式 | `build_country_unified_rows()` |
+| `dmfw_mca.py` | 将 dmfw 表行转为 standard_flat 格式 | `build_dmfw_flat_rows()` |
+| `dmfw_scraper.py` | dmfw API 异步采集、节点转换、JSON 落盘 | `fetch_level_children()`, `children_to_rows()`, `save_root_response()` |
+| `download.py` | 图片 URL 下载并转 base64 | `download_image_to_base64()` |
+| `parser_country_code.py` | 解析国家代码页 HTML 表格 | `parse_html_to_list()` |
+| `parser_xzqh.py` | 解析行政区划页 HTML 表格 | `parse_html_to_list()`, `parse_page_to_list()` |
+| `search_keywords.py` | 省/市/区/街道名称关键词提取 | `build_province_keywords()`, `build_prefecture_keywords()`, `build_district_keywords()`, `build_street_keywords()` |
+| `xzqh_mca.py` | 将 xzqh 表行转为 standard_flat 格式 | `build_xzqh_province_city_rows()` |
+
+---
+
+## 第二部分：缺陷与问题识别
+
+### 2.1 Worker 开发规范合规性检查
+
+#### 2.1.1 缺少独立运行入口 main.py 🔴
+
+**规范要求**：每个 Worker 目录应包含 `main.py` 作为单独运行入口。
+
+**现状**：5 个 Worker 目录均无 `main.py`，仅在 `run.py` 末尾用 `if __name__ == "__main__": XxxWorker.main()` 替代。
+
+**问题**：无法通过 `python -m workers.1_country_code` 方式单独运行 Worker。
+
+**建议**：为每个 Worker 目录新增 `main.py`：
+
+```python
+"""国家/区划代码 worker 单独运行入口."""
+
+from .run import CountryCodeWorker
+
+
+def main() -> None:
+    CountryCodeWorker.main()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+#### 2.1.2 ClassificationWorker 的 thread_count 配置未使用 🟡
+
+**规范要求**：配置了 `thread_count` 的 Worker 应使用 `split_task_ranges` + `run_thread_pool` + `@staticmethod` 进行多线程处理。
+
+**现状**：`ClassificationConfig` 定义了 `thread_count = 10`，`config.ini` 中 `[classification]` 也配置了 `thread_count = 10`，但 `ClassificationWorker` 的所有步骤（`_step_country_code`、`_step_xzqh`、`_step_dmfw`、`_step_postal`）均为单线程逐条处理，完全未使用多线程。
+
+**建议**：
+- 若归类步骤确实无需多线程（受 SQLite 写锁限制），移除 `thread_count` 配置项，避免误导
+- 若数据量增大后需要并行，可对读操作（如 `build_dmfw_flat_rows` 的数据构建阶段）使用多线程，写操作保持单线程批量提交
+
+#### 2.1.3 批量写入缺少分批提交 + 逐条回退 🔴
+
+**规范要求**：批量写入必须分批提交 + 逐条回退，单批异常不丢整批数据。
+
+**现状**：
+
+| 位置 | 问题 |
+|------|------|
+| `ClassificationWorker._step_country_code` | 逐条调用 `flat_repo.upsert()`，每条独立 commit，无分批 |
+| `ClassificationWorker._step_xzqh` | 同上 |
+| `ClassificationWorker._step_dmfw` | 逐条 `get_id_by_target_level_path` + `update_code_and_type` / `upsert`，无分批 |
+| `ClassificationWorker._step_postal` | 逐条 `update_postal_code()`，每条独立 commit |
+| `RegionStandardFlatRepository.upsert` | 单条 `session.add` + `_finalize(commit=True)` |
+| `RegionCountryCodeRepository.upsert_many` | 逐条 `get_or_none` + `session.add`，最后统一 commit |
+| `RegionDmfwMcaRepository.upsert_many` | 同上 |
+| `RegionXzqhMcaRepository.insert_many` | 同上 |
+
+**建议**：
+
+1. Repository 层的 `upsert_many` / `insert_many` 应增加 `batch_size` 参数，按批次提交
+2. Worker 层的逐条操作改为批量操作，参考规范中的 `_safe_batch_upsert` 模式：
+
+```python
+@staticmethod
+def _safe_batch_upsert(repo, records, batch_size=500):
+    """分批 upsert，单批失败不影响其他批次。"""
+    total_written, total_failed = 0, 0
+    for i in range(0, len(records), batch_size):
+        batch = records[i : i + batch_size]
+        try:
+            total_written += repo.batch_upsert(batch)
+        except Exception:
+            logger.warning("  批次 [%d:%d] 写入失败，回退逐条重试", i, i + len(batch))
+            for record in batch:
+                try:
+                    repo.batch_upsert([record])
+                    total_written += 1
+                except Exception:
+                    total_failed += 1
+    return total_written, total_failed
+```
+
+#### 2.1.4 run.py 中 if/for/函数调用缺少单行中文注释 🟡
+
+**规范要求**：`run.py` 中的 `if` 判断、`for` 循环、函数调用必须加单行中文注释，说明业务意图。
+
+**现状**：部分 Worker 的注释较好（如 `CountryCodeWorker`），但以下位置缺少注释：
+
+| 文件 | 位置 | 缺失注释 |
+|------|------|---------|
+| `4_classification/run.py` | `_step_country_code` 的 `for r in unified_rows:` | 未注释逐条 upsert 的业务意图 |
+| `4_classification/run.py` | `_step_dmfw` 的 `for r in dmfw_rows:` | 未注释逐条归类写入逻辑 |
+| `4_classification/run.py` | `_step_postal` 的 `for uf in uf_rows:` | 未注释邮编反查逻辑 |
+| `4_classification/run.py` | `_step_postal` 的 `if not row_id or not province_name:` | 未注释跳过条件 |
+| `2_dmfw_mca/run.py` | `_execute_steps` 中 `if not data:` | 已有注释但可更明确 |
+| `5_generate/run.py` | `_execute_steps` 中 `if region_data is None:` | 已有隐含注释 |
+
+**建议**：补充业务意图注释，例如：
+
+```python
+for r in unified_rows:                          # 逐条 upsert 国家级数据到统一表
+    status = flat_repo.upsert(r, self.logger)
+    if status == "inserted":                    # 新记录计入插入统计
+        step_inserted += 1
+    else:                                       # 已存在记录计入跳过统计
+        step_skipped += 1
+```
+
+#### 2.1.5 函数排序不符合"自底向上"规范 🟡
+
+**规范要求**：被调用的底层函数放文件上方，调用其他函数的高层函数依次向下排列，公共函数在文件最底部。
+
+**现状**：所有 Worker 的 `run.py` 均采用"自顶向下"排列：`load_config` → `_execute_steps` → 辅助方法。例如 `CountryCodeWorker`：
+
+```
+load_config()          # 高层入口
+_execute_steps()       # 高层编排
+_save_html()           # 底层辅助
+_parse_latest_html()   # 底层辅助
+_upsert_rows()         # 底层辅助
+```
+
+**建议**：调整为自底向上排列：
+
+```
+_save_html()           # 底层辅助
+_parse_latest_html()   # 底层辅助
+_upsert_rows()         # 底层辅助
+_execute_steps()       # 高层编排
+load_config()          # 顶层入口
+```
+
+#### 2.1.6 浏览器 Worker 未完全遵循线程隔离模式 🟢
+
+**规范要求**：涉及 Playwright 的 Worker 必须线程级浏览器隔离，每线程独立创建/销毁 browser，`try/finally` 确保释放。
+
+**现状**：`CountryCodeWorker` 和 `XzqhMcaWorker` 使用 `BrowserManager` 上下文管理器管理浏览器生命周期，当前为单线程运行，不存在跨线程共享问题。但若未来需要多线程抓取，当前模式不满足线程隔离要求。
+
+**建议**：当前单线程场景可保持现状；若需多线程化，应参照规范重构为每线程独立 browser 模式。
+
+### 2.2 代码缺陷与潜在问题
+
+#### 2.2.1 config.ini 注释错误 🔴
+
+**位置**：`config.ini` 第 6 行
+
+```ini
+; - 本文件仅供 apps/areas 使用
+```
+
+**问题**：注释写的是 `apps/areas`，实际应为 `apps/region`。
+
+**建议**：修正为 `; - 本文件仅供 apps/region 使用`。
+
+#### 2.2.2 utils 内部 import 路径不一致 🔴
+
+**位置**：`utils/parser_country_code.py` 第 14 行
+
+```python
+from utils.download import download_image_to_base64
+```
+
+**问题**：使用相对路径 `utils.download`，而其他 utils 模块均使用绝对路径 `from apps.region.utils.xxx import yyy`。当从不同工作目录运行时，相对路径可能导入失败。
+
+**建议**：统一为绝对导入：
+
+```python
+from apps.region.utils.download import download_image_to_base64
+```
+
+#### 2.2.3 _text() 函数重复定义 🟡
+
+**位置**：`utils/parser_country_code.py` 第 17-24 行 与 `utils/parser_xzqh.py` 第 30-37 行
+
+**问题**：两个文件定义了完全相同的 `_text()` 辅助函数（从 selectolax 节点提取文本）。
+
+**建议**：抽取到 `utils/` 下的公共模块（如 `utils/html_helpers.py`），两个解析器统一导入。
+
+#### 2.2.4 utils 归类函数内部创建 Repository 实例 🟡
+
+**位置**：
+- `utils/dmfw_mca.py` 第 44 行：`repo = RegionDmfwMcaRepository(session)`
+- `utils/xzqh_mca.py` 第 60 行：`repo = RegionXzqhMcaRepository(session)`
+
+**问题**：`build_dmfw_flat_rows()` 和 `build_xzqh_province_city_rows()` 这类"纯业务转换"函数内部创建了 Repository 实例并执行数据库查询，违反了 utils 模块"不含数据库访问"的原则，也导致函数不可独立测试。
+
+**建议**：将数据查询移到 Worker 层，utils 函数只接收已查询的数据列表作为参数：
+
+```python
+# 改前
+def build_dmfw_flat_rows(session, logger) -> list[dict]:
+    repo = RegionDmfwMcaRepository(session)
+    records = repo.get_all_rows()
+    ...
+
+# 改后
+def build_dmfw_flat_rows(records: list[dict], logger) -> list[dict]:
+    # 纯转换逻辑，不访问数据库
+    ...
+```
+
+#### 2.2.5 parser_xzqh.py 中存在未使用的函数和导入 🟡
+
+**位置**：`utils/parser_xzqh.py` 第 11 行和第 70-77 行
+
+```python
+from playwright.sync_api import Page  # 未使用
+
+def parse_page_to_list(page: Page, logger: logging.Logger) -> list[dict[str, Any]]:
+    """解析当前页面中的表格..."""  # 项目中无任何调用
+```
+
+**问题**：`parse_page_to_list()` 在整个项目中未被调用，`Page` 导入也是多余的。
+
+**建议**：移除未使用的函数和导入，减少维护负担。
+
+#### 2.2.6 Repository 中常量与 constants.py 重复 🟡
+
+**位置**：`database/repositories/region_standard_flat.py` 第 16-20 行
+
+```python
+COUNTRY_NAME_CHINA = "中国"
+TARGET_LEVEL_PROVINCE = "province"
+TARGET_LEVEL_CITY = "city"
+TARGET_LEVEL_DISTRICT = "district"
+TARGET_LEVEL_STREET = "street"
+```
+
+**问题**：这些常量与 `apps/region/constants.py` 完全重复，若修改一处容易遗漏另一处。
+
+**建议**：Repository 层直接从 `apps.region.constants` 导入，或在 `database/` 层定义一份共享常量。
+
+#### 2.2.7 Repository 方法 docstring 标注 "TBD" 🟡
+
+**位置**：多个 Repository 方法：
+
+| 文件 | 方法 |
+|------|------|
+| `region_standard_flat.py` | `update_code_and_type`, `update_postal_code`, `iter_city_and_district`, `get_all_rows` |
+| `region_country_code.py` | `count_all`, `get_basic_rows` |
+| `region_xzqh_mca.py` | `get_distinct_provinces`, `get_distinct_prefectures_by_province`, `get_postal_code_for_city`, `get_postal_code_for_district` |
+
+**问题**：docstring 仅写 `"""TBD."""`，不满足 Repository 规范要求的完整 docstring（含 Args / Returns）。
+
+**建议**：补充完整的 docstring。
+
+#### 2.2.8 RegionStandardFlatRepository.upsert 逐条 commit 性能极差 🔴
+
+**位置**：`database/repositories/region_standard_flat.py` 第 40-103 行
+
+```python
+def upsert(self, row, logger=None) -> str:
+    # ... 查询 + 插入 ...
+    self._finalize(commit=True)  # 每条记录都 commit 一次
+    return "inserted"
+```
+
+**问题**：每次 upsert 都执行一次 `commit()`，在 `ClassificationWorker` 中逐条调用时，数千条数据意味着数千次磁盘写入，严重影响性能。
+
+**建议**：增加 `batch_upsert` 方法，支持批量写入 + 统一 commit：
+
+```python
+def batch_upsert(self, rows: list[dict], logger=None) -> int:
+    """批量 upsert，统一提交。"""
+    inserted = 0
+    for row in rows:
+        # ... 查询 + 插入逻辑 ...
+        inserted += 1
+    self._finalize(commit=True)  # 统一 commit
+    return inserted
+```
+
+#### 2.2.9 RegionStandardFlatRepository.update_postal_code 逐条 commit 🔴
+
+**位置**：`database/repositories/region_standard_flat.py` 第 173-180 行
+
+**问题**：同上，每条邮编更新都独立 commit。
+
+**建议**：增加 `batch_update_postal_code` 方法，接受 `(row_id, postal_code)` 列表，统一更新后 commit。
+
+#### 2.2.10 DmfwMcaWorker 步骤 3/4/5 可合并 🟢
+
+**位置**：`workers/2_dmfw_mca/run.py` 步骤 3-5
+
+**问题**：三个步骤逻辑完全相同（`_run_level_task` 仅 `level` 参数不同），拆成三个独立步骤使步骤编号膨胀。
+
+**建议**：可合并为一个步骤"分级采集二/三/四级数据"，内部循环调用 `_run_level_task`。
+
+#### 2.2.11 XzqhMcaWorker 保存 HTML 使用 GBK 编码但未文档化 🟢
+
+**位置**：`workers/3_xzqh_mca/run.py` 第 148 行
+
+```python
+html_filepath.write_text(page.content(), encoding="gbk")
+```
+
+**问题**：Worker 1 使用 UTF-8，Worker 3 使用 GBK，两者编码策略不同但未在代码或配置中说明原因。
+
+**建议**：在 `_save_html` 的 docstring 中补充编码选择原因（如"目标站页面为 GBK 编码，保存为 GBK 以保持原始字符"）。
+
+#### 2.2.12 ClassificationWorker._step_dmfw 中 N+1 查询问题 🔴
+
+**位置**：`workers/4_classification/run.py` 第 248-268 行
+
+```python
+for r in dmfw_rows:
+    row_id = flat_repo.get_id_by_target_level_path(...)  # 每条都查询一次
+    if row_id is not None:
+        flat_repo.update_code_and_type(...)               # 每条都更新+commit
+    else:
+        status = flat_repo.upsert(r, self.logger)          # 每条都插入+commit
+```
+
+**问题**：典型的 N+1 查询模式。对于 dmfw 数千条记录，每条至少执行 2 次数据库操作（1 次查询 + 1 次写入），总计上万次数据库交互。
+
+**建议**：
+1. 预加载 `region_standard_flat` 中已有记录到内存字典
+2. 批量判断是更新还是插入
+3. 分批执行写入操作
+
+#### 2.2.13 ClassificationWorker._step_postal 中 N+1 查询问题 🔴
+
+**位置**：`workers/4_classification/run.py` 第 306-338 行
+
+**问题**：同上，每条城市/区县记录都执行一次 `xzqh_repo.get_postal_code_for_city/district` 查询 + 一次 `flat_repo.update_postal_code` 更新。
+
+**建议**：
+1. 预加载 xzqh 邮编映射到内存字典
+2. 批量更新邮编
+
+### 2.3 问题汇总表
+
+| 编号 | 优先级 | 类别 | 问题 | 位置 |
+|------|--------|------|------|------|
+| 2.1.1 | 🟡 | 规范 | 缺少独立运行入口 main.py | 所有 Worker 目录 |
+| 2.1.2 | 🟡 | 规范 | thread_count 配置未使用 | 4_classification/run.py |
+| 2.1.3 | 🔴 | 规范 | 批量写入缺少分批提交+逐条回退 | 多处 |
+| 2.1.4 | 🟡 | 规范 | if/for 缺少单行中文注释 | 4_classification/run.py |
+| 2.1.5 | 🟡 | 规范 | 函数排序不符合自底向上 | 所有 Worker run.py |
+| 2.1.6 | 🟢 | 规范 | 浏览器线程隔离（当前单线程无影响） | 1_country_code, 3_xzqh_mca |
+| 2.2.1 | 🔴 | 缺陷 | config.ini 注释错误（areas→region） | config.ini |
+| 2.2.2 | 🔴 | 缺陷 | import 路径不一致 | parser_country_code.py |
+| 2.2.3 | 🟡 | 缺陷 | _text() 函数重复定义 | parser_country_code.py, parser_xzqh.py |
+| 2.2.4 | 🟡 | 缺陷 | utils 内部创建 Repository | dmfw_mca.py, xzqh_mca.py |
+| 2.2.5 | 🟡 | 缺陷 | 未使用的函数和导入 | parser_xzqh.py |
+| 2.2.6 | 🟡 | 缺陷 | 常量重复定义 | region_standard_flat.py |
+| 2.2.7 | 🟡 | 缺陷 | Repository docstring 为 TBD | 多个 Repository |
+| 2.2.8 | 🔴 | 性能 | upsert 逐条 commit | region_standard_flat.py |
+| 2.2.9 | 🔴 | 性能 | update_postal_code 逐条 commit | region_standard_flat.py |
+| 2.2.10 | 🟢 | 设计 | DmfwMca 步骤 3/4/5 可合并 | 2_dmfw_mca/run.py |
+| 2.2.11 | 🟢 | 文档 | GBK 编码未文档化 | 3_xzqh_mca/run.py |
+| 2.2.12 | 🔴 | 性能 | _step_dmfw N+1 查询 | 4_classification/run.py |
+| 2.2.13 | 🔴 | 性能 | _step_postal N+1 查询 | 4_classification/run.py |
+
+---
+
+## 第三部分：优化提效建议
+
+### 3.1 性能优化（🔴 高优先级）
+
+#### 3.1.1 ClassificationWorker 批量写入优化
+
+**当前瓶颈**：`ClassificationWorker` 是整个 Pipeline 中最耗时的步骤，核心问题是逐条数据库操作。
+
+**优化方案**：
+
+**Step 1：预加载已有记录到内存**
+
+```python
+def _step_dmfw(self) -> tuple[int, int, int]:
+    with get_session_local()() as session:
+        flat_repo = RegionStandardFlatRepository(session)
+
+        # 预加载已有记录的路径→id 映射，避免逐条查询
+        existing_map = flat_repo.build_path_to_id_map()
+
+        dmfw_rows = build_dmfw_flat_rows(session, self.logger)
+        to_insert = []
+        to_update = []
+
+        for r in dmfw_rows:
+            path_key = _make_path_key(r)
+            if path_key in existing_map:
+                to_update.append((existing_map[path_key], r))
+            else:
+                to_insert.append(r)
+
+        # 批量插入
+        step_inserted = flat_repo.batch_upsert(to_insert, self.logger)
+        # 批量更新
+        step_updated = flat_repo.batch_update_code_and_type(to_update)
+```
+
+**Step 2：Repository 层增加批量方法**
+
+```python
+# RegionStandardFlatRepository
+
+def build_path_to_id_map(self) -> dict[str, int]:
+    """预加载所有记录的路径→id 映射，用于批量判断更新/插入。"""
+    rows = self.session.query(
+        self.model.id,
+        self.model.country_name,
+        self.model.province_name,
+        self.model.city_name,
+        self.model.district_name,
+        self.model.street_name,
+    ).all()
+    result = {}
+    for r in rows:
+        key = f"{r.country_name}|{r.province_name}|{r.city_name}|{r.district_name}|{r.street_name}"
+        result[key] = r.id
+    return result
+
+def batch_upsert(self, rows: list[dict], logger=None, batch_size=500) -> int:
+    """批量 upsert，分批提交。"""
+    inserted = 0
+    for i in range(0, len(rows), batch_size):
+        batch = rows[i : i + batch_size]
+        try:
+            for row in batch:
+                self.session.add(self.model(**self._row_to_model_kwargs(row)))
+            self._finalize(commit=True)
+            inserted += len(batch)
+        except Exception:
+            # 逐条回退
+            for row in batch:
+                try:
+                    self.upsert(row, logger)
+                    inserted += 1
+                except Exception:
+                    pass
+    return inserted
+
+def batch_update_code_and_type(self, updates: list[tuple[int, dict]], batch_size=500) -> int:
+    """批量更新 ad_code 和 admin_type。"""
+    updated = 0
+    for i in range(0, len(updates), batch_size):
+        batch = updates[i : i + batch_size]
+        for row_id, r in batch:
+            inst = self.session.get(self.model, row_id)
+            if inst:
+                inst.ad_code = r.get("ad_code", "")
+                inst.admin_type = r.get("admin_type", "")
+                updated += 1
+        self._finalize(commit=True)
+    return updated
+```
+
+**预期收益**：ClassificationWorker 执行时间可缩短 **5-10 倍**（从数千次数据库交互降至数十次批量操作）。
+
+#### 3.1.2 邮编反查批量优化
+
+**当前瓶颈**：`_step_postal` 逐条查询 xzqh 表获取邮编，再逐条更新 standard_flat 表。
+
+**优化方案**：
+
+```python
+def _step_postal(self) -> None:
+    with get_session_local()() as session:
+        flat_repo = RegionStandardFlatRepository(session)
+        xzqh_repo = RegionXzqhMcaRepository(session)
+
+        # 预加载 xzqh 邮编映射（省级→市级→区县级）
+        postal_map = xzqh_repo.build_postal_code_map()
+
+        # 查询待更新记录
+        uf_rows = flat_repo.iter_city_and_district()
+
+        # 批量匹配邮编
+        updates = []
+        for uf in uf_rows:
+            postal_code = _lookup_postal(postal_map, uf)
+            if postal_code:
+                updates.append((uf["id"], postal_code))
+
+        # 批量更新
+        flat_repo.batch_update_postal_code(updates)
+```
+
+**预期收益**：邮编反查步骤从 O(N×M) 降为 O(N+M)，执行时间缩短 **10 倍以上**。
+
+#### 3.1.3 Repository upsert_many 批量查询优化
+
+**当前瓶颈**：`RegionCountryCodeRepository.upsert_many`、`RegionDmfwMcaRepository.upsert_many`、`RegionXzqhMcaRepository.insert_many` 均为逐条 `get_or_none` 查询。
+
+**优化方案**：预加载唯一键集合，用内存判断替代逐条查询：
+
+```python
+# RegionCountryCodeRepository
+def upsert_many(self, rows: list[dict]) -> tuple[int, int]:
+    if not rows:
+        return 0, 0
+
+    # 预加载已有 name_zh 集合
+    existing_names = {
+        r[0] for r in self.session.query(self.model.name_zh).all()
+    }
+
+    inserted = 0
+    updated = 0
+    for r in rows:
+        name_zh = (r.get("name_zh") or "").strip()
+        if not name_zh:
+            continue
+        if name_zh in existing_names:
+            # 更新已有记录
+            existing = self.get_or_none(name_zh=name_zh)
+            if existing:
+                for field in ("name_en", "iso2", ...):
+                    if field in r:
+                        setattr(existing, field, r[field] or "")
+                updated += 1
+        else:
+            self.session.add(self.model(...))
+            inserted += 1
+            existing_names.add(name_zh)
+
+    self._finalize(commit=True)
+    return inserted, updated
+```
+
+**预期收益**：减少数据库查询次数，upsert_many 执行时间缩短 **3-5 倍**。
+
+### 3.2 代码质量优化（🟡 中优先级）
+
+#### 3.2.1 消除 _text() 重复定义
+
+**方案**：新建 `utils/html_helpers.py`：
+
+```python
+"""selectolax 节点文本提取公共辅助函数."""
+
+from typing import Any
+
+
+def extract_node_text(node: Any) -> str:
+    """从 selectolax 节点提取文本内容。
+
+    Args:
+        node: selectolax.parser.HTMLParser 的节点对象。
+
+    Returns:
+        去除首尾空白的文本字符串；节点为 None 时返回空字符串。
+    """
+    if node is None:
+        return ""
+    fn = getattr(node, "text", None)
+    if callable(fn):
+        t = fn(deep=True, separator=" ", strip=True)
+        return (t if isinstance(t, str) else str(t or "")).strip()
+    return (str(getattr(node, "text", "") or "")).strip()
+```
+
+然后 `parser_country_code.py` 和 `parser_xzqh.py` 统一导入。
+
+#### 3.2.2 utils 归类函数去除数据库依赖
+
+**方案**：将 `build_dmfw_flat_rows()` 和 `build_xzqh_province_city_rows()` 改为纯转换函数，数据查询移到 Worker 层：
+
+```python
+# dmfw_mca.py - 改后
+def build_dmfw_flat_rows(
+    records: list[dict[str, Any]],
+    logger: logging.Logger,
+) -> list[dict[str, Any]]:
+    """从 dmfw 记录列表构建统一表行（纯转换，不访问数据库）。"""
+    ...
+
+# ClassificationWorker._step_dmfw - 改后
+def _step_dmfw(self) -> tuple[int, int, int]:
+    with get_session_local()() as session:
+        dmfw_repo = RegionDmfwMcaRepository(session)
+        records = dmfw_repo.get_all_rows()          # Worker 层查询
+        dmfw_rows = build_dmfw_flat_rows(records, self.logger)  # 纯转换
+        ...
+```
+
+#### 3.2.3 统一 import 路径
+
+**方案**：将 `parser_country_code.py` 的 `from utils.download import ...` 改为 `from apps.region.utils.download import ...`，与项目其他模块保持一致。
+
+#### 3.2.4 补全 Repository docstring
+
+**方案**：将所有 `"""TBD."""` 替换为完整 docstring，包含功能说明、Args 和 Returns。
+
+#### 3.2.5 消除 Repository 层常量重复
+
+**方案**：`region_standard_flat.py` 中的常量从 `apps.region.constants` 导入：
+
+```python
+from apps.region.constants import (
+    COUNTRY_NAME_CHINA,
+    TARGET_LEVEL_PROVINCE,
+    TARGET_LEVEL_CITY,
+    TARGET_LEVEL_DISTRICT,
+    TARGET_LEVEL_STREET,
+)
+```
+
+#### 3.2.6 Worker 函数排序调整
+
+**方案**：按规范将所有 Worker 的 `run.py` 调整为自底向上排列。以 `CountryCodeWorker` 为例：
+
+```
+_save_html()           # 底层：浏览器操作
+_parse_latest_html()   # 底层：HTML 解析
+_upsert_rows()         # 底层：数据库写入
+_execute_steps()       # 高层：步骤编排
+load_config()          # 顶层：配置加载
+```
+
+### 3.3 设计优化（🟢 低优先级）
+
+#### 3.3.1 CountryCodeWorker 与 XzqhMcaWorker 浏览器抓取逻辑合并
+
+**现状**：两个 Worker 的 `_save_html()` 方法逻辑几乎相同（打开浏览器 → 保存 HTML），仅编码不同。
+
+**方案**：抽取到 `common/browser.py` 或 `utils/browser_helpers.py`：
+
+```python
+def save_page_html(
+    cfg,
+    web_url: str,
+    html_filepath: Path,
+    *,
+    encoding: str = "utf-8",
+    section: str = "",
+) -> None:
+    """用浏览器打开页面并保存 HTML 到本地文件。"""
+    ...
+```
+
+#### 3.3.2 DmfwMcaWorker 步骤 3/4/5 合并
+
+**方案**：将三个分级采集步骤合并为一个步骤：
+
+```python
+# region 步骤3: 分级采集二/三/四级数据
+with self.step(3, "分级采集二/三/四级数据"):
+    for level in (1, 2, 3):
+        try:
+            inserted_total += self._run_level_task(
+                cfg, get_list_url, download_dir,
+                level=level,
+                progress_desc=f"level={level} children",
+            )
+        except DatabaseError as exc:
+            return self.on_step_error(exc)
+# endregion
+```
+
+#### 3.3.3 search_keywords.py 注释完善
+
+**位置**：`utils/search_keywords.py` 第 42 行
+
+```python
+# 步骤 2: 拆解括号内容为多个别名
+```
+
+**问题**：有"步骤 2"注释但无"步骤 1"，注释编号不连贯。
+
+**建议**：统一使用 `# region` / `# endregion` 分块，或补齐步骤编号。
+
+#### 3.3.4 考虑为 ClassificationWorker 引入增量模式
+
+**现状**：每次运行都全量重新归类，即使源数据未变化。
+
+**方案**：增加增量判断逻辑：
+
+```python
+# 检查源表是否有新数据（基于 updated_at 时间戳）
+last_run_time = flat_repo.get_last_updated_time()
+new_country = country_repo.count_updated_since(last_run_time)
+new_xzqh = xzqh_repo.count_updated_since(last_run_time)
+new_dmfw = dmfw_repo.count_updated_since(last_run_time)
+
+if not (new_country or new_xzqh or new_dmfw):
+    self.logger.info("  源数据无变化，跳过归类")
+    return self.empty_result(ok=True)
+```
+
+### 3.4 优化优先级总览
+
+| 优先级 | 编号 | 优化项 | 预期收益 |
+|--------|------|--------|---------|
+| 🔴 | 3.1.1 | ClassificationWorker 批量写入优化 | 执行时间缩短 5-10 倍 |
+| 🔴 | 3.1.2 | 邮编反查批量优化 | 执行时间缩短 10 倍+ |
+| 🔴 | 3.1.3 | Repository upsert_many 批量查询优化 | 执行时间缩短 3-5 倍 |
+| 🔴 | 2.2.1 | 修正 config.ini 注释错误 | 消除误导 |
+| 🔴 | 2.2.2 | 统一 import 路径 | 消除运行时风险 |
+| 🔴 | 2.2.8 | upsert 逐条 commit → 批量 commit | 性能提升显著 |
+| 🔴 | 2.2.9 | update_postal_code 逐条 commit → 批量 | 性能提升显著 |
+| 🔴 | 2.2.12 | _step_dmfw N+1 查询优化 | 性能提升显著 |
+| 🔴 | 2.2.13 | _step_postal N+1 查询优化 | 性能提升显著 |
+| 🟡 | 2.1.1 | 补充 Worker main.py | 规范合规 |
+| 🟡 | 2.1.2 | 移除或使用 thread_count | 消除误导配置 |
+| 🟡 | 2.1.4 | 补充单行中文注释 | 可读性提升 |
+| 🟡 | 2.1.5 | 函数排序调整为自底向上 | 规范合规 |
+| 🟡 | 2.2.3 | 消除 _text() 重复定义 | 可维护性提升 |
+| 🟡 | 2.2.4 | utils 归类函数去除数据库依赖 | 可测试性提升 |
+| 🟡 | 2.2.5 | 移除未使用的函数和导入 | 代码整洁 |
+| 🟡 | 2.2.6 | 消除 Repository 常量重复 | 可维护性提升 |
+| 🟡 | 2.2.7 | 补全 Repository docstring | 文档完整性 |
+| 🟡 | 3.2.1-3.2.6 | 代码质量优化项 | 整体质量提升 |
+| 🟢 | 2.1.6 | 浏览器线程隔离（当前无影响） | 未来扩展性 |
+| 🟢 | 2.2.10 | DmfwMca 步骤合并 | 步骤编号简洁 |
+| 🟢 | 2.2.11 | GBK 编码文档化 | 文档完整性 |
+| 🟢 | 3.3.1 | 浏览器抓取逻辑合并 | 减少重复 |
+| 🟢 | 3.3.2 | DmfwMca 步骤合并 | 代码简洁 |
+| 🟢 | 3.3.3 | search_keywords 注释完善 | 注释一致性 |
+| 🟢 | 3.3.4 | ClassificationWorker 增量模式 | 避免重复计算 |
+
+---
+
+## 附录：建议实施顺序
+
+1. **第一阶段（紧急修复）**：修正 config.ini 注释、统一 import 路径 — 风险最低，立即可做
+2. **第二阶段（性能优化）**：Repository 批量方法 + ClassificationWorker N+1 查询优化 — 收益最大
+3. **第三阶段（规范合规）**：补充 main.py、函数排序、注释补全 — 提升代码规范性
+4. **第四阶段（代码质量）**：消除重复、去除 utils 数据库依赖、补全 docstring — 提升可维护性
+5. **第五阶段（设计优化）**：浏览器逻辑合并、增量模式等 — 锦上添花

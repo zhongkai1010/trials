@@ -1,9 +1,3 @@
----
-description: [trials-web-api] 本仓库 HTTP/API 契约摘要；完整流程见 .agents/skills/trials-web-api-api-design-spec。
-globs: trials-web-api/**/*
-alwaysApply: false
----
-
 # API 设计规则（本仓库）
 
 本 Rule 只保留自动匹配时需要提醒的硬约束；完整接口设计流程见
@@ -41,7 +35,7 @@ alwaysApply: false
 - 统一 `ApiResult` / `PageResult`；列表项用 `Read` DTO + `model_validate(orm)`，与 ORM 对齐。
 - 敏感字段不得出现在读 DTO。
 - **新增/修改接口禁止使用 `ApiResult[dict[str, ...]]` 或裸 `dict` 作为最终响应契约**；必须定义明确的响应 DTO（`*Read` / `*Out`），并在 `response_model` 中声明。
-- 异步任务类接口（如“创建任务”“查询进度”）同样必须有独立响应 DTO（例如 `TaskCreateRead`、`TaskProgressRead`），不得返回无结构字典。
+- 异步任务类接口（如"创建任务""查询进度"）同样必须有独立响应 DTO（例如 `TaskCreateRead`、`TaskProgressRead`），不得返回无结构字典。
 
 ## 响应体字段与 Swagger / OpenAPI
 

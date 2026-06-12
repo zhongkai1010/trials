@@ -1,8 +1,3 @@
----
-alwaysApply: true
-scene: git_message
----
-
 生成 git 提交信息时，必须遵守以下规则：
 
 1. **语言**：提交信息必须使用中文。

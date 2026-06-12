@@ -2,203 +2,229 @@
 
 ## 📋 数据库概述
 
-**数据库文件**: `data/spider-cde.db`
+**数据库文件**: `data/spider-cde-trial.db`
 
 **用途**: 存储药品审评中心（CDE）的临床试验数据及相关信息
 
-**创建位置**: `apps/cde/database/db.py`
+**ORM 模型位置**: `database/models/cde_trial.py`
+
+**声明式基类**: `database/model.py` — `BaseModel`（提供 `sync_guid` / `is_deleted` / `created_at` / `updated_at` 审计字段）
 
 ---
 
 ## 📁 表结构总览
 
-| 表名                       | 用途               | 主要字段                                                       |
-| -------------------------- | ------------------ | -------------------------------------------------------------- |
-| `cde_trials`               | 存储临床试验主数据 | registration_number (唯一), drug_name, trial_status, etc.      |
-| `cde_trials_change_logs`   | 存储数据变更记录   | registration_number, source_date, compare_date, etc.           |
-| `cde_trials_institutions`  | 存储参与机构明细   | registration_number, institution_name, country_or_region, etc. |
-| `cde_trials_investigators` | 存储研究者明细     | registration_number, institution_name, name, etc.              |
-| `cde_trials_sponsors`      | 存储申办方明细     | registration_number, institution_name, contact_info, etc.      |
+| 表名                     | 用途                     | 主要字段                                                       |
+| ------------------------ | ------------------------ | -------------------------------------------------------------- |
+| `cde_trial`              | 存储临床试验主数据       | registration_number (唯一), drug_name, trial_status, etc.      |
+| `cde_trial_change_log`   | 存储数据变更记录         | registration_number, source_date, compare_date, etc.           |
+| `cde_trial_institution`  | 存储参与机构明细         | registration_number, institution_name, country_or_region, etc. |
+| `cde_trial_investigator` | 存储研究者明细           | registration_number, institution_name, name, etc.              |
+| `cde_trial_sponsor`      | 存储申办方明细           | registration_number, institution_name, contact_info, etc.      |
+| `cde_trial_drug`         | 存储试验药物明细         | registration_number, drug_name, drug_type, indication, etc.    |
+| `cde_trial_ethic`        | 存储伦理委员会审查信息   | registration_number, name, review_conclusion, approval_date    |
+| `cde_trial_statistic`    | 存储试验统计指标         | registration_number (唯一), 各项统计指标                       |
 
 ---
 
-## 📊 cde_trials 表结构
+## 📊 BaseModel 审计字段
+
+所有表均继承 `BaseModel`，自动包含以下审计字段：
+
+| 字段名       | 数据类型     | 约束           | 默认值              | 说明         |
+| ------------ | ------------ | -------------- | ------------------- | ------------ |
+| `sync_guid`  | String(36)   | NOT NULL, UNIQUE | uuid4             | 同步唯一标识 |
+| `is_deleted` | Integer      | NOT NULL       | 0                   | 是否删除     |
+| `created_at` | DateTime     |                | CURRENT_TIMESTAMP   | 创建时间     |
+| `updated_at` | DateTime     |                | CURRENT_TIMESTAMP   | 更新时间     |
+
+---
+
+## 📊 cde_trial 表结构
 
 ### 表概述
 
-**表名**: `cde_trials`
+**表名**: `cde_trial`
 
 **用途**: 存储药品审评中心（CDE）的临床试验主数据
 
-**创建位置**: `apps/cde/database/db.py` - `create_cde_trials_table()`
+**ORM 模型**: `CDETrial`（`database/models/cde_trial.py`）
 
 ---
 
-## 📊 表结构
-
 ### 基本信息字段
 
-| 序号 | 字段名                        | 数据类型 | 约束            | 默认值        | 说明               |
-| ---- | ----------------------------- | -------- | --------------- | ------------- | ------------------ |
-| 1    | `id`                          | INTEGER  | PRIMARY KEY     | AUTOINCREMENT | 自增主键           |
-| 2    | `registration_number`         | TEXT     | UNIQUE NOT NULL | -             | 注册号（唯一标识） |
-| 3    | `first_public_info_date`      | TEXT     |                 | NULL          | 首次公开信息日期   |
-| 4    | `related_registration_number` | TEXT     |                 | NULL          | 相关注册号         |
-| 5    | `drug_name`                   | TEXT     |                 | NULL          | 药品名称           |
-| 6    | `former_name`                 | TEXT     |                 | NULL          | 曾用名             |
-| 7    | `drug_type`                   | TEXT     |                 | NULL          | 药品类型           |
-| 8    | `acceptance_number`           | TEXT     |                 | NULL          | 受理号             |
+| 序号 | 字段名                        | 数据类型 | 约束            | 默认值 | 说明               |
+| ---- | ----------------------------- | -------- | --------------- | ------ | ------------------ |
+| 1    | `id`                          | Integer  | PRIMARY KEY, AUTOINCREMENT | - | 自增主键           |
+| 2    | `registration_number`         | String   | UNIQUE NOT NULL | -      | 登记号（唯一标识） |
+| 3    | `first_public_info_date`      | String   |                 | NULL   | 首次公示信息日期   |
+| 4    | `related_registration_number` | String   |                 | NULL   | 相关登记号         |
+| 5    | `drug_name`                   | String   |                 | NULL   | 药物名称           |
+| 6    | `former_name`                 | String   |                 | NULL   | 曾用名             |
+| 7    | `drug_type`                   | String   |                 | NULL   | 药物类型           |
+| 8    | `acceptance_number`           | String   |                 | NULL   | 受理号/备案号      |
 
 ### 标题和协议相关字段
 
-| 序号 | 字段名                    | 数据类型 | 约束 | 默认值 | 说明         |
-| ---- | ------------------------- | -------- | ---- | ------ | ------------ |
-| 9    | `indication`              | TEXT     |      | NULL   | 适应症       |
-| 10   | `professional_title`      | TEXT     |      | NULL   | 专业标题     |
-| 11   | `popular_title`           | TEXT     |      | NULL   | 通俗标题     |
-| 12   | `trial_protocol_number`   | TEXT     |      | NULL   | 试验方案编号 |
-| 13   | `latest_protocol_version` | TEXT     |      | NULL   | 最新方案版本 |
-| 14   | `version_date`            | TEXT     |      | NULL   | 版本日期     |
-| 15   | `combined_medication`     | TEXT     |      | NULL   | 联合用药     |
+| 序号 | 字段名                    | 数据类型 | 约束 | 默认值 | 说明           |
+| ---- | ------------------------- | -------- | ---- | ------ | -------------- |
+| 9    | `indication`              | Text     |      | NULL   | 适应症         |
+| 10   | `professional_title`      | String   |      | NULL   | 试验专业题目   |
+| 11   | `popular_title`           | String   |      | NULL   | 试验通俗题目   |
+| 12   | `trial_protocol_number`   | String   |      | NULL   | 试验方案编号   |
+| 13   | `latest_protocol_version` | String   |      | NULL   | 方案最新版本号 |
+| 14   | `version_date`            | String   |      | NULL   | 版本日期       |
+| 15   | `combined_medication`     | String   |      | NULL   | 是否联合用药   |
 
 ### 联系人信息字段
 
-| 序号 | 字段名             | 数据类型 | 约束 | 默认值 | 说明       |
-| ---- | ------------------ | -------- | ---- | ------ | ---------- |
-| 16   | `applicant_name`   | TEXT     |      | NULL   | 申请人名称 |
-| 17   | `contact_name`     | TEXT     |      | NULL   | 联系人姓名 |
-| 18   | `contact_landline` | TEXT     |      | NULL   | 联系人座机 |
-| 19   | `contact_mobile`   | TEXT     |      | NULL   | 联系人手机 |
-| 20   | `contact_email`    | TEXT     |      | NULL   | 联系人邮箱 |
-| 21   | `contact_address`  | TEXT     |      | NULL   | 联系人地址 |
-| 22   | `contact_zip_code` | TEXT     |      | NULL   | 联系人邮编 |
+| 序号 | 字段名             | 数据类型 | 约束 | 默认值 | 说明         |
+| ---- | ------------------ | -------- | ---- | ------ | ------------ |
+| 16   | `applicant_name`   | String   |      | NULL   | 申请人名称   |
+| 17   | `contact_name`     | String   |      | NULL   | 联系人姓名   |
+| 18   | `contact_landline` | String   |      | NULL   | 联系人座机   |
+| 19   | `contact_mobile`   | String   |      | NULL   | 联系人手机   |
+| 20   | `contact_email`    | String   |      | NULL   | 联系人邮箱   |
+| 21   | `contact_address`  | String   |      | NULL   | 联系人地址   |
+| 22   | `contact_zip_code` | String   |      | NULL   | 联系人邮编   |
 
 ### 试验设计相关字段
 
 | 序号 | 字段名                 | 数据类型 | 约束 | 默认值 | 说明     |
 | ---- | ---------------------- | -------- | ---- | ------ | -------- |
-| 23   | `trial_purpose`        | TEXT     |      | NULL   | 试验目的 |
-| 24   | `trial_classification` | TEXT     |      | NULL   | 试验分类 |
-| 25   | `trial_phase`          | TEXT     |      | NULL   | 试验阶段 |
-| 26   | `design_type`          | TEXT     |      | NULL   | 设计类型 |
-| 27   | `randomization`        | TEXT     |      | NULL   | 随机化   |
-| 28   | `blinding`             | TEXT     |      | NULL   | 盲法     |
-| 29   | `trial_scope`          | TEXT     |      | NULL   | 试验范围 |
+| 23   | `trial_purpose`        | Text     |      | NULL   | 试验目的 |
+| 24   | `trial_classification` | String   |      | NULL   | 试验分类 |
+| 25   | `trial_phase`          | String   |      | NULL   | 试验分期 |
+| 26   | `design_type`          | String   |      | NULL   | 设计类型 |
+| 27   | `randomization`        | String   |      | NULL   | 随机化   |
+| 28   | `blinding`             | String   |      | NULL   | 盲法     |
+| 29   | `trial_scope`          | String   |      | NULL   | 试验范围 |
 
 ### 受试者相关字段
 
 | 序号 | 字段名               | 数据类型 | 约束 | 默认值 | 说明       |
 | ---- | -------------------- | -------- | ---- | ------ | ---------- |
-| 30   | `age`                | TEXT     |      | NULL   | 年龄       |
-| 31   | `gender`             | TEXT     |      | NULL   | 性别       |
-| 32   | `healthy_volunteers` | TEXT     |      | NULL   | 健康志愿者 |
-| 33   | `inclusion_criteria` | TEXT     |      | NULL   | 纳入标准   |
-| 34   | `exclusion_criteria` | TEXT     |      | NULL   | 排除标准   |
+| 30   | `age`                | String   |      | NULL   | 年龄要求   |
+| 31   | `gender`             | String   |      | NULL   | 性别要求   |
+| 32   | `healthy_volunteers` | String   |      | NULL   | 健康受试者 |
+| 33   | `inclusion_criteria` | Text     |      | NULL   | 入选标准   |
+| 34   | `exclusion_criteria` | Text     |      | NULL   | 排除标准   |
 
 ### 试验药物相关字段
 
 | 序号 | 字段名         | 数据类型 | 约束 | 默认值 | 说明     |
 | ---- | -------------- | -------- | ---- | ------ | -------- |
-| 35   | `test_drug`    | TEXT     |      | NULL   | 试验药物 |
-| 36   | `control_drug` | TEXT     |      | NULL   | 对照药物 |
+| 35   | `test_drug`    | Text     |      | NULL   | 试验药   |
+| 36   | `control_drug` | Text     |      | NULL   | 对照药   |
 
 ### 终点指标字段
 
-| 序号 | 字段名                | 数据类型 | 约束 | 默认值 | 说明     |
-| ---- | --------------------- | -------- | ---- | ------ | -------- |
-| 37   | `primary_endpoints`   | TEXT     |      | NULL   | 主要终点 |
-| 38   | `secondary_endpoints` | TEXT     |      | NULL   | 次要终点 |
+| 序号 | 字段名                | 数据类型 | 约束 | 默认值 | 说明         |
+| ---- | --------------------- | -------- | ---- | ------ | ------------ |
+| 37   | `primary_endpoints`   | Text     |      | NULL   | 主要终点指标 |
+| 38   | `secondary_endpoints` | Text     |      | NULL   | 次要终点指标 |
 
 ### 管理相关字段
 
-| 序号 | 字段名                            | 数据类型 | 约束 | 默认值 | 说明           |
-| ---- | --------------------------------- | -------- | ---- | ------ | -------------- |
-| 39   | `data_monitoring_committee`       | TEXT     |      | NULL   | 数据监查委员会 |
-| 40   | `insurance_for_subjects`          | TEXT     |      | NULL   | 受试者保险     |
-| 41   | `principal_investigator_info`     | TEXT     |      | NULL   | 主要研究者信息 |
-| 42   | `participating_institutions_info` | TEXT     |      | NULL   | 参与机构信息   |
-| 43   | `ethics_committee_info`           | TEXT     |      | NULL   | 伦理委员会信息 |
+| 序号 | 字段名                            | 数据类型 | 约束 | 默认值 | 说明             |
+| ---- | --------------------------------- | -------- | ---- | ------ | ---------------- |
+| 39   | `data_monitoring_committee`       | String   |      | NULL   | 数据监察委员会   |
+| 40   | `insurance_for_subjects`          | String   |      | NULL   | 受试者保险       |
+| 41   | `principal_investigator_info`     | Text     |      | NULL   | 主要研究者信息   |
+| 42   | `participating_institutions_info` | Text     |      | NULL   | 参加机构信息     |
+| 43   | `ethics_committee_info`           | Text     |      | NULL   | 伦理委员会信息   |
 
 ### 试验状态字段
 
-| 序号 | 字段名              | 数据类型 | 约束 | 默认值 | 说明     |
-| ---- | ------------------- | -------- | ---- | ------ | -------- |
-| 44   | `trial_status`      | TEXT     |      | NULL   | 试验状态 |
-| 45   | `trial_status_desc` | TEXT     |      | NULL   | 状态描述 |
+| 序号 | 字段名              | 数据类型 | 约束 | 默认值 | 说明         |
+| ---- | ------------------- | -------- | ---- | ------ | ------------ |
+| 44   | `trial_status`      | String   |      | NULL   | 试验状态     |
+| 45   | `trial_status_desc` | String   |      | NULL   | 试验状态说明 |
 
 ### 入组人数文本字段
 
-| 序号 | 字段名                    | 数据类型 | 约束 | 默认值 | 说明               |
-| ---- | ------------------------- | -------- | ---- | ------ | ------------------ |
-| 46   | `target_enrollment`       | TEXT     |      | NULL   | 目标入组人数文本   |
-| 47   | `current_enrollment`      | TEXT     |      | NULL   | 已入组人数文本     |
-| 48   | `total_actual_enrollment` | TEXT     |      | NULL   | 实际入组总人数文本 |
+| 序号 | 字段名                    | 数据类型 | 约束 | 默认值 | 说明                 |
+| ---- | ------------------------- | -------- | ---- | ------ | -------------------- |
+| 46   | `target_enrollment`       | String   |      | NULL   | 目标入组（文本汇总） |
+| 47   | `current_enrollment`      | String   |      | NULL   | 当前入组（文本汇总） |
+| 48   | `total_actual_enrollment` | String   |      | NULL   | 实际入组（文本汇总） |
 
 ### 入组人数字段（国内）
 
 | 序号 | 字段名                             | 数据类型 | 约束 | 默认值 | 说明                   |
 | ---- | ---------------------------------- | -------- | ---- | ------ | ---------------------- |
-| 49   | `target_enrollment_domestic`       | INTEGER  |      | NULL   | 目标入组人数（国内）   |
-| 50   | `current_enrollment_domestic`      | INTEGER  |      | NULL   | 当前入组人数（国内）   |
-| 51   | `total_actual_enrollment_domestic` | INTEGER  |      | NULL   | 总实际入组人数（国内） |
+| 49   | `target_enrollment_domestic`       | Integer  |      | NULL   | 目标入组人数（国内）   |
+| 50   | `current_enrollment_domestic`      | Integer  |      | NULL   | 当前入组人数（国内）   |
+| 51   | `total_actual_enrollment_domestic` | Integer  |      | NULL   | 实际入组总人数（国内） |
 
 ### 入组人数字段（国外）
 
 | 序号 | 字段名                            | 数据类型 | 约束 | 默认值 | 说明                   |
 | ---- | --------------------------------- | -------- | ---- | ------ | ---------------------- |
-| 52   | `target_enrollment_foreign`       | INTEGER  |      | NULL   | 目标入组人数（国外）   |
-| 53   | `current_enrollment_foreign`      | INTEGER  |      | NULL   | 当前入组人数（国外）   |
-| 54   | `total_actual_enrollment_foreign` | INTEGER  |      | NULL   | 总实际入组人数（国外） |
+| 52   | `target_enrollment_foreign`       | Integer  |      | NULL   | 目标入组人数（国外）   |
+| 53   | `current_enrollment_foreign`      | Integer  |      | NULL   | 当前入组人数（国外）   |
+| 54   | `total_actual_enrollment_foreign` | Integer  |      | NULL   | 实际入组总人数（国外） |
 
 ### 时间相关字段（国内）
 
-| 序号 | 字段名                           | 数据类型 | 约束 | 默认值 | 说明                     |
-| ---- | -------------------------------- | -------- | ---- | ------ | ------------------------ |
-| 55   | `first_consent_date_domestic`    | TEXT     |      | NULL   | 首次知情同意日期（国内） |
-| 56   | `first_enrollment_date_domestic` | TEXT     |      | NULL   | 首次入组日期（国内）     |
-| 57   | `completion_date_domestic`       | TEXT     |      | NULL   | 完成日期（国内）         |
+| 序号 | 字段名                           | 数据类型 | 约束 | 默认值 | 说明                   |
+| ---- | -------------------------------- | -------- | ---- | ------ | ---------------------- |
+| 55   | `first_consent_date_domestic`    | String   |      | NULL   | 首例知情同意日期（国内） |
+| 56   | `first_enrollment_date_domestic` | String   |      | NULL   | 首例入组日期（国内）   |
+| 57   | `completion_date_domestic`       | String   |      | NULL   | 完成日期（国内）       |
 
 ### 时间相关字段（国外）
 
-| 序号 | 字段名                          | 数据类型 | 约束 | 默认值 | 说明                     |
-| ---- | ------------------------------- | -------- | ---- | ------ | ------------------------ |
-| 58   | `first_consent_date_foreign`    | TEXT     |      | NULL   | 首次知情同意日期（国外） |
-| 59   | `first_enrollment_date_foreign` | TEXT     |      | NULL   | 首次入组日期（国外）     |
-| 60   | `completion_date_foreign`       | TEXT     |      | NULL   | 完成日期（国外）         |
+| 序号 | 字段名                          | 数据类型 | 约束 | 默认值 | 说明                   |
+| ---- | ------------------------------- | -------- | ---- | ------ | ---------------------- |
+| 58   | `first_consent_date_foreign`    | String   |      | NULL   | 首例知情同意日期（国外） |
+| 59   | `first_enrollment_date_foreign` | String   |      | NULL   | 首例入组日期（国外）   |
+| 60   | `completion_date_foreign`       | String   |      | NULL   | 完成日期（国外）       |
 
 ### 结果相关字段
 
 | 序号 | 字段名                           | 数据类型 | 约束 | 默认值 | 说明             |
 | ---- | -------------------------------- | -------- | ---- | ------ | ---------------- |
-| 61   | `clinical_trial_results_summary` | TEXT     |      | NULL   | 临床试验结果摘要 |
+| 61   | `clinical_trial_results_summary` | Text     |      | NULL   | 临床试验结果摘要 |
 
 ### 状态和控制字段
 
-| 序号 | 字段名          | 数据类型 | 约束 | 默认值 | 说明       |
-| ---- | --------------- | -------- | ---- | ------ | ---------- |
-| 62   | `is_parsed`     | INTEGER  |      | 0      | 是否已解析 |
-| 63   | `delete_status` | INTEGER  |      | 0      | 删除状态   |
+| 序号 | 字段名          | 数据类型 | 约束 | 默认值 | 说明               |
+| ---- | --------------- | -------- | ---- | ------ | ------------------ |
+| 62   | `is_parsed`     | Integer  |      | 0      | 是否已解析（0/1）  |
+| 63   | `delete_status` | Integer  |      | 0      | 删除标记（0 正常） |
 
-### 时间戳字段
+### 审计字段（继承自 BaseModel）
 
-| 序号 | 字段名       | 数据类型  | 约束 | 默认值            | 说明         |
-| ---- | ------------ | --------- | ---- | ----------------- | ------------ |
-| 64   | `created_at` | TIMESTAMP |      | CURRENT_TIMESTAMP | 记录创建时间 |
-| 65   | `updated_at` | TIMESTAMP |      | CURRENT_TIMESTAMP | 记录更新时间 |
+| 序号 | 字段名       | 数据类型   | 约束           | 默认值            | 说明         |
+| ---- | ------------ | ---------- | -------------- | ----------------- | ------------ |
+| 64   | `sync_guid`  | String(36) | NOT NULL, UNIQUE | uuid4           | 同步唯一标识 |
+| 65   | `is_deleted` | Integer    | NOT NULL       | 0                 | 是否删除     |
+| 66   | `created_at` | DateTime   |                | CURRENT_TIMESTAMP | 创建时间     |
+| 67   | `updated_at` | DateTime   |                | CURRENT_TIMESTAMP | 更新时间     |
+
+### 索引
+
+| 索引名                                | 字段                 | 类型   |
+| ------------------------------------- | -------------------- | ------ |
+| `idx_cde_trial_delete_status`         | `delete_status`      | 普通   |
+| `idx_cde_trial_is_parsed`             | `is_parsed`          | 普通   |
+| `idx_cde_trial_registration_number`   | `registration_number` | 普通   |
 
 ---
 
 ## 🔑 主键
 
 - **主键字段**: `id`
-- **类型**: INTEGER
+- **类型**: Integer
 - **说明**: 自增主键，用于唯一标识每条记录
 
 ## 🆔 唯一标识
 
 - **唯一字段**: `registration_number`
-- **类型**: TEXT
-- **说明**: 临床试验的唯一注册号，用于业务唯一标识
+- **类型**: String
+- **说明**: 临床试验的唯一登记号，用于业务唯一标识
 
 ---
 
@@ -213,60 +239,60 @@
 > - **公示项**: 条目信息对公众公示
 > - **不公示项**: 条目信息不对公众公示，仅用于监管目的
 
-### 1. registration_number (注册号)
+### 1. registration_number (登记号)
 
-- **类型**: TEXT
-- **约束**: PRIMARY KEY
+- **类型**: String
+- **约束**: UNIQUE NOT NULL
 - **性质**: 不可更新项、公示项
-- **说明**: 临床试验的唯一注册号，作为主键使用
+- **说明**: 临床试验的唯一登记号，作为业务唯一标识
 - **格式**: 格式为"CTR**\*\*\*\***"，其中"CTR"是"Clinical Trials Register"的简称，3个字母后为8位阿拉伯数字，前4位为该临床试验登记的年份，后4位为该试验在本年份登记的流水号
 - **示例**: "CTR20200001" 指2020年在登记平台登记并完成首次提交的第1个药物临床试验
 - **注意**: 试验信息首次提交后由平台系统按照编号原则自动赋予登记号
 
-### 2. first_public_info_date (首次公开信息日期)
+### 2. first_public_info_date (首次公示信息日期)
 
-- **类型**: TEXT
+- **类型**: String
 - **说明**: 信息首次公开的日期
 
 ### 3. related_registration_number (相关登记号)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 可更新项、公示项
 - **说明**: 如果试验药的其他临床试验已经在平台进行过登记，即已经具有平台赋予的其他试验登记号，则需在平台自动赋予的登记号下方的"相关登记号"下拉框内选择该试验药其他所有临床试验的登记号，包括已完成的试验和未完成的试验
 
 ### 4. drug_name (药物名称)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、选择公示项
 - **说明**: 指申请开展临床试验时申报药物的名称。该信息由登记平台自动关联，不需登记人填写。登记人需选择该条目是否愿意被公示
 
 ### 5. former_name (曾用名)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次选填项、可更新项、选择公示项
 - **说明**: 如果试验药曾使用过不同于平台自动关联入登记表的名称，如在该试验药的其他临床试验中，或在临床申请技术审评的申报资料中所使用的名称，或通用名等，需在"曾用名"文本框内登记其他名称。每个文本框填写一个曾用名，如果有多个曾用名，点击文本框右侧的"+"增加文本框逐一填写。如果登记人选择药物名称"不公示"，则"曾用名"也不公示
 
 ### 6. drug_type (药物类型)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 按照申请临床时所定义的药物类型，在中药/天然药物、化学药物或生物制品中勾选其一
 
 ### 7. acceptance_number (受理号/备案号)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、选择公示项
 - **说明**: 申请开展临床试验时的申报受理号。登记平台支持相同药物不同规格的受理号同时进行登记，如选择同时登记，此处将同时列出不同规格的受理号，该信息由登记平台系统自动关联，不需登记人填写；对于按照备案制管理的化学药生物等效性试验，如已完成备案，此处将自动关联为备案号，也不需登记人填写，但登记人需选择该条目是否愿意被公示
 
 ### 8. indication (适应症)
 
-- **类型**: TEXT
+- **类型**: Text
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 该临床试验所针对的主要疾病状态，其中的医学术语关键词应参考和采用普遍应用的美国国立医学图书馆（NLM）编订的MeSH主题词填写，适应症的描述应清晰简洁，避免缩写和简略语
 
 ### 9. professional_title (试验专业题目)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 试验专业题目应通过准确的医学术语进行专业的描述，尽量与方案保持一致。请勿超过500个汉字
 - **示例**:
@@ -275,35 +301,35 @@
 
 ### 10. popular_title (试验通俗题目)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 试验通俗题目应采用非专业词汇描述，非专业的一般公众可理解其含义。请勿超过300个汉字
 - **示例**:
   - "评价手足口病疫苗的安全性和有效性研究"
-  - "格列美脲与二甲双胍合用时对糖尿病患者饭后新陈代谢的影响研究"
+  - "格列美脲与二甲双脲合用时对糖尿病患者饭后新陈代谢的影响研究"
 
 ### 11. trial_protocol_number (试验方案编号)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 试验方案编号是临床试验申请人对某个试验方案自行编码的代号，须与临床申请技术审评时的申报资料一致。需注意一个试验方案对应一个专属编号。除特殊情况外，试验方案编号不可变更
 - **示例**: "GSK025"；"CP12-0922"
 
 ### 12. latest_protocol_version (方案最新版本号)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 填写方案的最新版本号，其应与最新的伦理批准信息保持一致。此处填写的版本号信息将自动同步至模块七（临床试验方案）
 
 ### 13. version_date (版本日期)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 首先选择方案是否有版本日期，如选择"有"，填写最新版方案对应的版本日期。如选择"无"，版本日期栏将自动替换为NA。此处填写的版本日期信息将自动同步至模块七（临床试验方案）
 
 ### 14. combined_medication (是否联合用药)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 根据登记的临床试验方案，确定该方案是否为获准开展的联合用药方案
 
@@ -311,43 +337,43 @@
 
 #### 15. applicant_name (申请人名称)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: String (JSON 数组字符串)
 - **性质**: 不可更新项、公示项
 - **说明**: 指开展临床试验的责任主体。该信息与临床试验的申请表信息进行自动关联，登记人不能修改。信息公示时仅显示临床试验申请表中的申请人信息。存储为JSON字符串数组，可能包含多个申请人（如多个公司联合申请）
 
 #### 16. contact_name (联系人姓名)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 应登记代表试验申请人负责该临床试验的国内联系人姓名（由申请人任命或委托），联系人应为对该临床试验有全面认知和理解、能回答药监部门以及非专业人员（如社会公众和欲了解和参加试验的患者）询问的专业人士
 
 #### 17. contact_landline (联系人座机)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 填写该联系人的国内电话号码（填写阿拉伯数字），可为固定直拨座机或包含分机号，格式为"区号-电话号-分机号"，如无分机号可不填。所登记号码应确保可以接通该联系人。一个文本框只能填写一个电话号码，如有多个联系人座机，选择"+"逐行填写
 
 #### 18. contact_mobile (联系人手机号)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次选填项、可更新项、公示项
 - **说明**: 填写该联系人的国内手机号码，所登记号码应确保可以接通该联系人。一个文本框只能填写一个手机号码，如有多个联系人手机号，选择"+"逐行填写
 
 #### 19. contact_email (联系人Email)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 填写该联系人常用的Email地址，应确保正常可用
 
 #### 20. contact_address (联系人邮政地址)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 根据下拉菜单信息，对应选择该联系人国内邮政地址省份、城市信息，并填写详细邮政地址信息，应确保通过该方式可收到投递信件
 
 #### 21. contact_zip_code (联系人邮编)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 填写与上述邮政地址相对应的邮编（阿拉伯数字）
 
@@ -355,7 +381,7 @@
 
 #### 22. trial_purpose (试验目的)
 
-- **类型**: TEXT
+- **类型**: Text
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 即开展该临床试验的理由和意图，可较详细和全面的进行阐述，但请勿超过500个汉字
 - **示例**:
@@ -364,7 +390,7 @@
 
 #### 23. trial_classification (试验分类)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 在安全性、有效性、安全性和有效性、生物等效性试验/生物利用度试验或药代动力学/药效动力学试验中勾选一项，如均不相符，可勾选最后一项"其他"，则需在其后文本框内简要说明
 - **选项说明**:
@@ -376,7 +402,7 @@
 
 #### 24. trial_phase (试验分期)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 在Ⅰ期、Ⅱ期、Ⅲ期或IV期中勾选其一，若均不相符，可勾选最后一项"其他"，并简要说明理由。如为III期，需提供获准开展III期的证明性文件
 - **选项说明**:
@@ -387,7 +413,7 @@
 
 #### 25. design_type (设计类型)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 在平行分组、交叉设计、析因设计或单臂试验中勾选其一
 - **选项说明**:
@@ -398,13 +424,13 @@
 
 #### 26. randomization (随机化)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 在随机化或非随机化中勾选其一。随机化是使临床试验中的受试者有同等的机会被分配到试验组或对照组中，而不受研究者和/或受试者主观意愿的影响，可以使各处理组的各种影响因素（包括已知和未知的因素）分布趋于相似
 
 #### 27. blinding (盲法)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 在双盲、单盲或开放中勾选其一。盲法是为了控制临床试验过程中和解释结果时产生偏倚的措施之一
 - **选项说明**:
@@ -414,39 +440,39 @@
 
 #### 28. trial_scope (试验范围)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 在"国内试验"、"国际多中心试验"或"其他"中勾选其一。国内试验指试验的所有参加机构均在我国境内；国际多中心试验指其中有的试验机构（至少一个）在我国境外。如均不适用，可勾选"其他"，并简要说明原因
 
 ### 29-33. 受试者相关字段
 
-#### 29. age (年龄)
+#### 29. age (年龄要求)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 在两个文本框内分别对应填写受试者的最小年龄和最大年龄，均填写阿拉伯数字，并在其后选择单位：岁、月、周、天、无限制。如果没有最小或最大年龄限制则应选择"无下限"或"无上限"，系统将在相应年龄文本框中自动替换为"无"
 
-#### 30. gender (性别)
+#### 30. gender (性别要求)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 选择受试者的生理性别。如果仅有男性或女性参加试验，则仅勾选男性或女性选项前的单选框；若受试者包含有男性和女性，则勾选"男性+女性"项
 
 #### 31. healthy_volunteers (健康受试者)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 是否选择无患疾病及相关疾病和症状的人参加试验，应与受试者的入选/排除标准相符
 
 #### 32. inclusion_criteria (入选标准)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: Text (JSON 数组字符串)
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 入选标准是受试者入选应符合的条件。每行填写一条标准，对应一个序号。登记人可自行选择"+"增加或选择"-"删除文本框。单条请勿超过1000个汉字
 
 #### 33. exclusion_criteria (排除标准)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: Text (JSON 数组字符串)
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 排除标准是受试者的排除条件，只要符合其中之一则不能参加临床试验。每行填写一条标准，对应一个序号。登记人可自行选择"+"增加或选择"-"删除文本框。单条请勿超过1000个汉字
 
@@ -454,7 +480,7 @@
 
 #### 34. test_drug (试验药)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: Text (JSON 数组字符串)
 - **性质**: 首次必填项、不可更新项（仅可以新增）、公示项
 - **说明**: 存储试验药物的详细信息列表。信息首次公示后，若试验过程中试验药批号及相关信息有增加，可通过点击表格后的"+"，增加单元格，填写新增加信息。该项为可更新项，但只能在已公示信息的基础上增加行信息，而不能自行修改已公示信息
 - **包含信息**:
@@ -464,7 +490,7 @@
 
 #### 35. control_drug (对照药)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: Text (JSON 数组字符串)
 - **性质**: 首次选填项、不可更新项（仅可以新增）、公示项
 - **说明**: 存储对照药物的详细信息列表。阳性对照药须登记通用名、英文名及商品名。安慰剂如为注射途径必须写明其全部成分。填写要求同试验药
 
@@ -472,13 +498,13 @@
 
 #### 36. primary_endpoints (主要终点指标及评价时间)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: Text (JSON 数组字符串)
 - **性质**: 首次必填项、不可更新项（仅可以新增）、公示项
 - **说明**: 主要终点指标是指试验中与研究目的密切关联的用于检测研究药物效应的关键指标。"评价时间"项下对应处填写评估判定该终点指标的时间点。根据终点指标性质选择与研究药物的有效性或安全性的关联性，对应勾选"有效性指标"、"安全性指标"或"有效性指标+安全性指标"。须准确填写指标的全称，语言应清晰简洁，请勿超过100个汉字。信息首次公示后，若试验过程中主要终点指标及评价时间有增加，则只能在已公示信息的基础上增加信息，而不能自行修改已公示的终点指标信息
 
 #### 37. secondary_endpoints (次要终点指标及评价时间)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: Text (JSON 数组字符串)
 - **性质**: 首次选填项、不可更新项（仅可以新增）、公示项
 - **说明**: 次要终点指标是指用于检测药物效应的次要指标。指标名称和评价时间的填写要求同"主要终点指标及评价时间"
 
@@ -486,37 +512,37 @@
 
 #### 38. data_monitoring_committee (数据安全监查委员会，DMC)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 明确该试验有无委托数据安全监查委员会（Data Monitoring Committee，DMC）。DMC应由独立（于研究者外）的科学家组成，并受申请人委托负责监查某试验研究的安全性和科学诚信，同时评估研究药物的有效性、危害性或无效而给予申请人是否终止试验的建议。首次登记时该条目须按照实际情况登记，之后若有变化则须及时进行信息更新。若登记为"有"，则必须在其后"成员名单"文本框内填写成员姓名，每个文本框中仅限输入一个成员姓名，如有多个成员，点击"+"新增文本框逐一填写。DMC名单仅用于监管目的，不公示
 
 #### 39. insurance_for_subjects (为受试者购买试验伤害保险)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 明确该试验有无为受试者购买试验伤害保险。首次登记时该条目须按照实际情况登记，之后若有变化则须及时进行信息更新。若登记为"有"，则必须上传伤害赔偿保险等协议文件（PDF），附件需小于20M。该文件仅用于监管目的，不公示
 
 #### 40. principal_investigator_info (主要研究者信息)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: Text (JSON 数组字符串)
 - **性质**: 首次必填项（姓名）、可更新项、公示项
 - **说明**: 主要研究者指试验总负责人，多中心试验时负责各中心间的协调工作。主要研究者不止一人时，需点击"+"，新增文本框逐一填写。如无主要研究者，在姓名处填写"无"即可，其余信息可不填。包含字段：姓名、学位、职称、电话、Email、邮政地址、邮编、单位名称
 
 #### 41. participating_institutions_info (各参加机构信息)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: Text (JSON 数组字符串)
 - **性质**: 首次选填项、可更新项、公示项
 - **说明**: 填写参与试验的所有临床试验机构名称全名及地点，以及各机构的（主要）研究者姓名。每行对应一个试验机构及序号，第一行应登记组长机构及主要研究者信息，以下登记其他临床机构及该机构的负责研究者信息。对于国际多中心试验，应填写参与试验的全部国内和国外机构。包含字段：机构名称、（主要）研究者、国家或地区、省（州）、城市
 
 #### 42. ethics_committee_info (伦理委员会信息)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: Text (JSON 数组字符串)
 - **性质**: 首次必填项、不可更新项（仅可以新增）、公示项
 - **说明**: 临床试验必须经过伦理委员会审核批准后方可招募第一例受试者。伦理委员会的责任是审核试验方案和知情同意书等，并监察试验方案的执行过程以保护受试者的权益。仅伦理委员会名称、审查结论和审查日期三项信息予以公示，其余信息均不公示，仅用于监管目的。信息首次公示后，若试验过程中该项信息发生改变，可通过点击"+"增加行填写新增加信息，但只能在已公示信息的基础上增加行信息，而不能自行修改已公示信息。包含字段：名称、审查结论（同意/修改后同意/不同意）、伦理批件/备案证明文件、批准日期/备案日期、知情同意书、成员姓名、IRB/EC联系人信息
 
 ### 43. trial_status (试验状态)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 首次必填项、可更新项、公示项
 - **说明**: 国际多中心试验时，以下状态均指国内总体试验状态
 - **状态选项**:
@@ -529,220 +555,536 @@
   - **IEC/IRB终止**: 指该临床试验进程被IEC/IRB终止（不再启动）
   - **责令终止**: 由于某种原因，临床试验被药品监管部门终止（不再启动）
 
-### 44. trial_status_desc (状态描述)
+### 44. trial_status_desc (试验状态说明)
 
-- **类型**: TEXT
+- **类型**: String
 - **说明**: 试验状态的文字描述，保留页面原始展示的状态说明
 
 ### 45-47. 入组人数文本字段
 
-#### 45. target_enrollment (目标入组人数文本)
+#### 45. target_enrollment (目标入组（文本汇总）)
 
-- **类型**: TEXT
+- **类型**: String
 - **说明**: 目标入组人数的原始文本，如页面上为「100 例」等非数字形式时保留原文
 
-#### 46. current_enrollment (已入组人数文本)
+#### 46. current_enrollment (当前入组（文本汇总）)
 
-- **类型**: TEXT
+- **类型**: String
 - **说明**: 已入组人数的原始文本，如页面上为「50 例」等非数字形式时保留原文
 
-#### 47. total_actual_enrollment (实际入组总人数文本)
+#### 47. total_actual_enrollment (实际入组（文本汇总）)
 
-- **类型**: TEXT
+- **类型**: String
 - **说明**: 实际入组总人数的原始文本，如页面上为非数字形式时保留原文
 
 ### 48-53. 入组人数字段
 
 #### 48. target_enrollment_domestic (目标入组人数（国内）)
 
-- **类型**: INTEGER
+- **类型**: Integer
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 填写试验方案中估算的样本量。如为国际多中心临床试验，此栏仅填写国内估算的样本量
 
-#### 49. current_enrollment_domestic (已入组人数（国内）)
+#### 49. current_enrollment_domestic (当前入组人数（国内）)
 
-- **类型**: INTEGER
+- **类型**: Integer
 - **性质**: 可更新项、公示项
 - **说明**: 试验过程中根据试验进展或阶段如实填写已入组例数，即已分配治疗组或给药的例数。如实际入组总人数（国内）已确定，该信息应与其保持一致。如为国际多中心临床试验，此栏仅填写国内已入组的样本量
 
 #### 50. total_actual_enrollment_domestic (实际入组总人数（国内）)
 
-- **类型**: INTEGER
+- **类型**: Integer
 - **性质**: 不可更新项、公示项
 - **说明**: 试验状态为已完成时填写实际入组的总体样本量。如为国际多中心临床试验，此栏仅填写国内已入组的总体样本量
 
-#### 51. target_enrollment_foreign (目标入组人数（国际）)
+#### 51. target_enrollment_foreign (目标入组人数（国外）)
 
-- **类型**: INTEGER
+- **类型**: Integer
 - **性质**: 不可更新项、公示项
 - **说明**: 如为国际多中心临床试验，此栏填写试验的总体估算样本量（含国内样本量）
 
-#### 52. current_enrollment_foreign (已入组人数（国际）)
+#### 52. current_enrollment_foreign (当前入组人数（国外）)
 
-- **类型**: INTEGER
+- **类型**: Integer
 - **性质**: 可更新项、公示项
 - **说明**: 如为国际多中心临床试验，此栏填写已分配治疗组或给药的例数（含国内样本量）。如实际入组总人数（国际）已确定，该信息应与其保持一致
 
-#### 53. total_actual_enrollment_foreign (实际入组总人数（国际）)
+#### 53. total_actual_enrollment_foreign (实际入组总人数（国外）)
 
-- **类型**: INTEGER
+- **类型**: Integer
 - **性质**: 不可更新项、公示项
 - **说明**: 如为国际多中心临床试验，此栏填写试验实际入组总体样本量（含国内样本量）
 
 ### 54-59. 时间相关字段
 
-#### 54. first_consent_date_domestic (第一例受试者签署知情同意书日期（国内）)
+#### 54. first_consent_date_domestic (首例知情同意日期（国内）)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 不可更新项、公示项
 - **说明**: 根据试验的实际进展状态如实填写第一例受试者签署知情同意书日期（国内）。第一例受试者签署知情同意书日期（国内）应晚于首次伦理委员会的批准日期
 
-#### 55. first_enrollment_date_domestic (第一例受试者入组日期（国内）)
+#### 55. first_enrollment_date_domestic (首例入组日期（国内）)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 不可更新项、公示项
 - **说明**: 根据试验的实际进展状态如实填写第一例受试者入组日期（国内）
 
-#### 56. completion_date_domestic (试验完成日期（国内）)
+#### 56. completion_date_domestic (完成日期（国内）)
 
-- **类型**: TEXT
+- **类型**: String
 - **性质**: 不可更新项、公示项
 - **说明**: 根据试验的实际进展状态如实填写试验完成日期（国内）。如试验状态选择暂停或终止类别，试验完成日期则相应替换为试验暂停日期（国内）或试验终止日期（国内）
 
 #### 57-59. 时间相关字段（国外）
 
-- **first_consent_date_foreign** (第一例受试者签署知情同意书日期（国外）)
-- **first_enrollment_date_foreign** (第一例受试者入组日期（国外）)
-- **completion_date_foreign** (试验完成日期（国外）)
+- **first_consent_date_foreign** (首例知情同意日期（国外）)
+- **first_enrollment_date_foreign** (首例入组日期（国外）)
+- **completion_date_foreign** (完成日期（国外）)
 - **性质**: 不可更新项、公示项
 - **说明**: 如为国际多中心试验，需填写国际部分的时间信息。国际部分信息之间也应符合相应的逻辑关系或时间关系，例如第一例受试者入组日期（国际）应晚于第一例受试者签署知情同意书日期（国际）等
 
 ### 60. clinical_trial_results_summary (临床试验结果摘要)
 
-- **类型**: TEXT (JSON 数组字符串)
+- **类型**: Text (JSON 数组字符串)
 - **性质**: 首次选填项、不可更新项（仅可以新增）、公示项
 - **说明**: 通常情况下，一项临床试验仅需上传一次临床试验结果，登记人根据实际情况在此填写终版文件（含签字或盖章）的版本号和版本日期（如选择"无"，版本日期自动替换为NA），并上传附件，每次仅可上传一个PDF文件，多个PDF需要合并后上传，附件需小于20M。一经审核完毕，登记人将不可自行删除已上传结果附件。如需再次上传临床试验结果文件，点击"+"增加行，填写新增加信息。申请人上传试验结果超过2次时（含2次），需在"备注说明"栏填写理由后方可提交。附件结果摘要和备注说明仅用于监管目的，为非公示项
 
-### 61-65. 字段说明
+### 61-62. 状态和控制字段
 
-- **clinical_trial_results_summary** (临床试验结果摘要): 存储临床试验结果的摘要信息
 - **is_parsed** (是否已解析): 标记数据是否已被解析，0=未解析，1=已解析
-- **delete_status** (删除状态): 标记数据删除状态，0=未确认，1=存在，2=已删除
-- **created_at** (创建时间): 记录首次插入的时间戳
-- **updated_at** (更新时间): 记录最后更新的时间戳
+- **delete_status** (删除标记): 标记数据删除状态，0=正常
+
+### 63-67. 审计字段（继承自 BaseModel）
+
+- **sync_guid** (同步唯一标识): UUID 格式的同步唯一标识，由系统自动生成
+- **is_deleted** (是否删除): 0=未删除，非0=已删除
+- **created_at** (创建时间): 记录首次插入的时间
+- **updated_at** (更新时间): 记录最后更新的时间
 
 ---
 
-## 📊 cde_trials_change_logs 表结构
+## 📊 cde_trial_change_log 表结构
 
 ### 表概述
 
-**表名**: `cde_trials_change_logs`
+**表名**: `cde_trial_change_log`
 
 **用途**: 存储临床试验数据的变更记录
 
-**创建位置**: `apps/cde/database/db.py` - `create_cde_trials_change_logs_table()`
+**ORM 模型**: `CDETrialChangeLog`（`database/models/cde_trial.py`）
 
 ### 表结构
 
-| 序号 | 字段名                            | 数据类型 | 约束        | 默认值            | 说明               |
-| ---- | --------------------------------- | -------- | ----------- | ----------------- | ------------------ |
-| 1    | `id`                              | INTEGER  | PRIMARY KEY | AUTOINCREMENT     | 自增主键           |
-| 2    | `registration_number`             | TEXT     | NOT NULL    | -                 | 注册号             |
-| 3    | `source_date`                     | TEXT     | NOT NULL    | -                 | 来源时间           |
-| 4    | `compare_date`                    | TEXT     | NOT NULL    | -                 | 比较时间           |
-| 5    | `related_registration_number_old` | TEXT     |             | NULL              | 相关注册号（旧值） |
-| 6    | `related_registration_number_new` | TEXT     |             | NULL              | 相关注册号（新值） |
-| ...  | ...                               | ...      | ...         | ...               | ...                |
-| 38   | `created_at`                      | TEXT     |             | CURRENT_TIMESTAMP | 创建时间           |
+| 序号 | 字段名                                | 数据类型 | 约束        | 默认值 | 说明                     |
+| ---- | ------------------------------------- | -------- | ----------- | ------ | ------------------------ |
+| 1    | `id`                                  | Integer  | PRIMARY KEY, AUTOINCREMENT | - | 自增主键               |
+| 2    | `registration_number`                 | String   | NOT NULL    | -      | 登记号                   |
+| 3    | `source_date`                         | String   | NOT NULL    | -      | 源快照日期               |
+| 4    | `compare_date`                        | String   | NOT NULL    | -      | 对比快照日期             |
+| 5    | `related_registration_number_old`     | String   |             | NULL   | 关联登记号(变更前)       |
+| 6    | `related_registration_number_new`     | String   |             | NULL   | 关联登记号(变更后)       |
+| 7    | `former_name_old`                     | String   |             | NULL   | 曾用名(变更前)           |
+| 8    | `former_name_new`                     | String   |             | NULL   | 曾用名(变更后)           |
+| 9    | `popular_title_old`                   | String   |             | NULL   | 通俗题目(变更前)         |
+| 10   | `popular_title_new`                   | String   |             | NULL   | 通俗题目(变更后)         |
+| 11   | `trial_protocol_dup_reason_old`       | String   |             | NULL   | 试验方案重复理由(变更前) |
+| 12   | `trial_protocol_dup_reason_new`       | String   |             | NULL   | 试验方案重复理由(变更后) |
+| 13   | `latest_protocol_version_old`         | String   |             | NULL   | 最新方案版本号(变更前)   |
+| 14   | `latest_protocol_version_new`         | String   |             | NULL   | 最新方案版本号(变更后)   |
+| 15   | `version_date_old`                    | String   |             | NULL   | 版本日期(变更前)         |
+| 16   | `version_date_new`                    | String   |             | NULL   | 版本日期(变更后)         |
+| 17   | `contact_name_old`                    | String   |             | NULL   | 联系人姓名(变更前)       |
+| 18   | `contact_name_new`                    | String   |             | NULL   | 联系人姓名(变更后)       |
+| 19   | `contact_landline_old`                | String   |             | NULL   | 联系人座机(变更前)       |
+| 20   | `contact_landline_new`                | String   |             | NULL   | 联系人座机(变更后)       |
+| 21   | `contact_mobile_old`                  | String   |             | NULL   | 联系人手机(变更前)       |
+| 22   | `contact_mobile_new`                  | String   |             | NULL   | 联系人手机(变更后)       |
+| 23   | `contact_email_old`                   | String   |             | NULL   | 联系人邮箱(变更前)       |
+| 24   | `contact_email_new`                   | String   |             | NULL   | 联系人邮箱(变更后)       |
+| 25   | `contact_address_old`                 | String   |             | NULL   | 联系人地址(变更前)       |
+| 26   | `contact_address_new`                 | String   |             | NULL   | 联系人地址(变更后)       |
+| 27   | `contact_zip_code_old`                | String   |             | NULL   | 联系人邮编(变更前)       |
+| 28   | `contact_zip_code_new`                | String   |             | NULL   | 联系人邮编(变更后)       |
+| 29   | `funding_source_old`                  | String   |             | NULL   | 经费来源(变更前)         |
+| 30   | `funding_source_new`                  | String   |             | NULL   | 经费来源(变更后)         |
+| 31   | `inclusion_criteria_old`              | Text     |             | NULL   | 入选标准(变更前)         |
+| 32   | `inclusion_criteria_new`              | Text     |             | NULL   | 入选标准(变更后)         |
+| 33   | `exclusion_criteria_old`              | Text     |             | NULL   | 排除标准(变更前)         |
+| 34   | `exclusion_criteria_new`              | Text     |             | NULL   | 排除标准(变更后)         |
+| 35   | `insurance_for_subjects_old`          | String   |             | NULL   | 受试者保险(变更前)       |
+| 36   | `insurance_for_subjects_new`          | String   |             | NULL   | 受试者保险(变更后)       |
+| 37   | `principal_investigator_info_old`     | Text     |             | NULL   | 主要研究者信息(变更前)   |
+| 38   | `principal_investigator_info_new`     | Text     |             | NULL   | 主要研究者信息(变更后)   |
+| 39   | `participating_institutions_info_old` | Text     |             | NULL   | 参加机构信息(变更前)     |
+| 40   | `participating_institutions_info_new` | Text     |             | NULL   | 参加机构信息(变更后)     |
+| 41   | `trial_status_old`                    | String   |             | NULL   | 试验状态(变更前)         |
+| 42   | `trial_status_new`                    | String   |             | NULL   | 试验状态(变更后)         |
+| 43   | `current_enrollment_domestic_old`     | Integer  |             | NULL   | 国内当前入组人数(变更前) |
+| 44   | `current_enrollment_domestic_new`     | Integer  |             | NULL   | 国内当前入组人数(变更后) |
+| 45   | `current_enrollment_foreign_old`      | Integer  |             | NULL   | 国际当前入组人数(变更前) |
+| 46   | `current_enrollment_foreign_new`      | Integer  |             | NULL   | 国际当前入组人数(变更后) |
+
+### 审计字段（继承自 BaseModel）
+
+| 字段名       | 数据类型   | 约束           | 默认值            | 说明         |
+| ------------ | ---------- | -------------- | ----------------- | ------------ |
+| `sync_guid`  | String(36) | NOT NULL, UNIQUE | uuid4           | 同步唯一标识 |
+| `is_deleted` | Integer    | NOT NULL       | 0                 | 是否删除     |
+| `created_at` | DateTime   |                | CURRENT_TIMESTAMP | 创建时间     |
+| `updated_at` | DateTime   |                | CURRENT_TIMESTAMP | 更新时间     |
+
+### 索引
+
+| 索引名                              | 字段                                                | 类型   |
+| ----------------------------------- | --------------------------------------------------- | ------ |
+| `idx_cde_trial_change_log_unique`   | `registration_number`, `source_date`, `compare_date` | UNIQUE |
 
 ---
 
-## 📊 cde_trials_institutions 表结构
+## 📊 cde_trial_institution 表结构
 
 ### 表概述
 
-**表名**: `cde_trials_institutions`
+**表名**: `cde_trial_institution`
 
 **用途**: 存储临床试验参与机构的明细数据
 
-**创建位置**: `apps/cde/database/db.py` - `create_cde_trials_institutions_table()`
+**ORM 模型**: `CDETrialInstitution`（`database/models/cde_trial.py`）
 
 ### 表结构
 
-| 序号 | 字段名                | 数据类型  | 约束        | 默认值            | 说明           |
-| ---- | --------------------- | --------- | ----------- | ----------------- | -------------- |
-| 1    | `id`                  | INTEGER   | PRIMARY KEY | AUTOINCREMENT     | 自增主键       |
-| 2    | `registration_number` | TEXT      | NOT NULL    | -                 | 注册号         |
-| 3    | `institution_name`    | TEXT      |             | NULL              | 机构名称       |
-| 4    | `country_or_region`   | TEXT      |             | NULL              | 国家/地区      |
-| 5    | `province`            | TEXT      |             | NULL              | 省份           |
-| 6    | `city`                | TEXT      |             | NULL              | 城市           |
-| 7    | `postal_address`      | TEXT      |             | NULL              | 通讯地址       |
-| 8    | `is_lead_unit`        | INTEGER   |             | 0                 | 是否为牵头单位 |
-| 9    | `created_at`          | TIMESTAMP |             | CURRENT_TIMESTAMP | 创建时间       |
-| 10   | `updated_at`          | TIMESTAMP |             | CURRENT_TIMESTAMP | 更新时间       |
+| 序号 | 字段名                | 数据类型 | 约束        | 默认值 | 说明             |
+| ---- | --------------------- | -------- | ----------- | ------ | ---------------- |
+| 1    | `id`                  | Integer  | PRIMARY KEY, AUTOINCREMENT | - | 自增主键       |
+| 2    | `registration_number` | String   | NOT NULL    | -      | 登记号           |
+| 3    | `institution_name`    | String   |             | NULL   | 机构名称         |
+| 4    | `country_or_region`   | String   |             | NULL   | 国家或地区       |
+| 5    | `province`            | String   |             | NULL   | 省（州）         |
+| 6    | `city`                | String   |             | NULL   | 市               |
+| 7    | `postal_address`      | String   |             | NULL   | 通讯地址         |
+| 8    | `is_lead_unit`        | Integer  |             | 0      | 是否组长单位（0/1） |
+
+### 审计字段（继承自 BaseModel）
+
+| 字段名       | 数据类型   | 约束           | 默认值            | 说明         |
+| ------------ | ---------- | -------------- | ----------------- | ------------ |
+| `sync_guid`  | String(36) | NOT NULL, UNIQUE | uuid4           | 同步唯一标识 |
+| `is_deleted` | Integer    | NOT NULL       | 0                 | 是否删除     |
+| `created_at` | DateTime   |                | CURRENT_TIMESTAMP | 创建时间     |
+| `updated_at` | DateTime   |                | CURRENT_TIMESTAMP | 更新时间     |
+
+### 索引
+
+| 索引名                                          | 字段                 | 类型 |
+| ----------------------------------------------- | -------------------- | ---- |
+| `idx_cde_trial_institution_institution_name`    | `institution_name`   | 普通 |
+| `idx_cde_trial_institution_registration_number` | `registration_number` | 普通 |
 
 ---
 
-## 📊 cde_trials_investigators 表结构
+## 📊 cde_trial_investigator 表结构
 
 ### 表概述
 
-**表名**: `cde_trials_investigators`
+**表名**: `cde_trial_investigator`
 
 **用途**: 存储临床试验研究者的明细数据
 
-**创建位置**: `apps/cde/database/db.py` - `create_cde_trials_investigators_table()`
+**ORM 模型**: `CDETrialInvestigator`（`database/models/cde_trial.py`）
 
 ### 表结构
 
-| 序号 | 字段名                      | 数据类型  | 约束        | 默认值            | 说明             |
-| ---- | --------------------------- | --------- | ----------- | ----------------- | ---------------- |
-| 1    | `id`                        | INTEGER   | PRIMARY KEY | AUTOINCREMENT     | 自增主键         |
-| 2    | `registration_number`       | TEXT      | NOT NULL    | -                 | 注册号           |
-| 3    | `institution_name`          | TEXT      | NOT NULL    | -                 | 机构名称         |
-| 4    | `name`                      | TEXT      |             | NULL              | 研究者姓名       |
-| 5    | `degree`                    | TEXT      |             | NULL              | 学历             |
-| 6    | `professional_title`        | TEXT      |             | NULL              | 专业职称         |
-| 7    | `phone`                     | TEXT      |             | NULL              | 电话             |
-| 8    | `email`                     | TEXT      |             | NULL              | 邮箱             |
-| 9    | `postal_address`            | TEXT      |             | NULL              | 通讯地址         |
-| 10   | `postal_code`               | TEXT      |             | NULL              | 邮政编码         |
-| 11   | `country_or_region`         | TEXT      |             | NULL              | 国家/地区        |
-| 12   | `province`                  | TEXT      |             | NULL              | 省份             |
-| 13   | `city`                      | TEXT      |             | NULL              | 城市             |
-| 14   | `is_principal_investigator` | INTEGER   | NOT NULL    | 0                 | 是否为主要研究者 |
-| 15   | `created_at`                | TIMESTAMP |             | CURRENT_TIMESTAMP | 创建时间         |
-| 16   | `updated_at`                | TIMESTAMP |             | CURRENT_TIMESTAMP | 更新时间         |
+| 序号 | 字段名                      | 数据类型 | 约束        | 默认值 | 说明               |
+| ---- | --------------------------- | -------- | ----------- | ------ | ------------------ |
+| 1    | `id`                        | Integer  | PRIMARY KEY, AUTOINCREMENT | - | 自增主键         |
+| 2    | `registration_number`       | String   | NOT NULL    | -      | 登记号             |
+| 3    | `institution_name`          | String   | NOT NULL    | -      | 所属机构名称       |
+| 4    | `name`                      | String   |             | NULL   | 研究者姓名         |
+| 5    | `degree`                    | String   |             | NULL   | 学位               |
+| 6    | `professional_title`        | String   |             | NULL   | 职称               |
+| 7    | `phone`                     | String   |             | NULL   | 电话               |
+| 8    | `email`                     | String   |             | NULL   | 邮箱               |
+| 9    | `postal_address`            | String   |             | NULL   | 通讯地址           |
+| 10   | `postal_code`               | String   |             | NULL   | 邮编               |
+| 11   | `country_or_region`         | String   |             | NULL   | 国家或地区         |
+| 12   | `province`                  | String   |             | NULL   | 省（州）           |
+| 13   | `city`                      | String   |             | NULL   | 市                 |
+| 14   | `is_principal_investigator` | Integer  | NOT NULL    | 0      | 是否主要研究者（0/1） |
+
+### 审计字段（继承自 BaseModel）
+
+| 字段名       | 数据类型   | 约束           | 默认值            | 说明         |
+| ------------ | ---------- | -------------- | ----------------- | ------------ |
+| `sync_guid`  | String(36) | NOT NULL, UNIQUE | uuid4           | 同步唯一标识 |
+| `is_deleted` | Integer    | NOT NULL       | 0                 | 是否删除     |
+| `created_at` | DateTime   |                | CURRENT_TIMESTAMP | 创建时间     |
+| `updated_at` | DateTime   |                | CURRENT_TIMESTAMP | 更新时间     |
+
+### 索引
+
+| 索引名                                           | 字段                 | 类型 |
+| ------------------------------------------------ | -------------------- | ---- |
+| `idx_cde_trial_investigator_institution_name`    | `institution_name`   | 普通 |
+| `idx_cde_trial_investigator_name`                | `name`               | 普通 |
+| `idx_cde_trial_investigator_registration_number` | `registration_number` | 普通 |
 
 ---
 
-## 📊 cde_trials_sponsors 表结构
+## 📊 cde_trial_sponsor 表结构
 
 ### 表概述
 
-**表名**: `cde_trials_sponsors`
+**表名**: `cde_trial_sponsor`
 
 **用途**: 存储临床试验申办方的明细数据
 
-**创建位置**: `apps/cde/database/db.py` - `create_cde_trials_sponsors_table()`
+**ORM 模型**: `CDETrialSponsor`（`database/models/cde_trial.py`）
 
 ### 表结构
 
-| 序号 | 字段名                   | 数据类型  | 约束        | 默认值            | 说明           |
-| ---- | ------------------------ | --------- | ----------- | ----------------- | -------------- |
-| 1    | `id`                     | INTEGER   | PRIMARY KEY | AUTOINCREMENT     | 自增主键       |
-| 2    | `registration_number`    | TEXT      | NOT NULL    | -                 | 注册号         |
-| 3    | `institution_name`       | TEXT      | NOT NULL    | -                 | 机构名称       |
-| 4    | `contact_name`           | TEXT      |             | NULL              | 联系人姓名     |
-| 5    | `contact_landline`       | TEXT      |             | NULL              | 联系人座机     |
-| 6    | `contact_mobile`         | TEXT      |             | NULL              | 联系人手机     |
-| 7    | `contact_email`          | TEXT      |             | NULL              | 联系人邮箱     |
-| 8    | `contact_postal_address` | TEXT      |             | NULL              | 联系人通讯地址 |
-| 9    | `contact_postal_code`    | TEXT      |             | NULL              | 联系人邮政编码 |
-| 10   | `created_at`             | TIMESTAMP |             | CURRENT_TIMESTAMP | 创建时间       |
-| 11   | `updated_at`             | TIMESTAMP |             | CURRENT_TIMESTAMP | 更新时间       |
+| 序号 | 字段名                   | 数据类型 | 约束        | 默认值 | 说明             |
+| ---- | ------------------------ | -------- | ----------- | ------ | ---------------- |
+| 1    | `id`                     | Integer  | PRIMARY KEY, AUTOINCREMENT | - | 自增主键       |
+| 2    | `registration_number`    | String   | NOT NULL    | -      | 登记号           |
+| 3    | `institution_name`       | String   | NOT NULL    | -      | 申办方/机构名称  |
+| 4    | `contact_name`           | String   |             | NULL   | 联系人姓名       |
+| 5    | `contact_landline`       | String   |             | NULL   | 联系人座机       |
+| 6    | `contact_mobile`         | String   |             | NULL   | 联系人手机       |
+| 7    | `contact_email`          | String   |             | NULL   | 联系人邮箱       |
+| 8    | `contact_postal_address` | String   |             | NULL   | 联系人通讯地址   |
+| 9    | `contact_postal_code`    | String   |             | NULL   | 联系人邮编       |
+
+### 审计字段（继承自 BaseModel）
+
+| 字段名       | 数据类型   | 约束           | 默认值            | 说明         |
+| ------------ | ---------- | -------------- | ----------------- | ------------ |
+| `sync_guid`  | String(36) | NOT NULL, UNIQUE | uuid4           | 同步唯一标识 |
+| `is_deleted` | Integer    | NOT NULL       | 0                 | 是否删除     |
+| `created_at` | DateTime   |                | CURRENT_TIMESTAMP | 创建时间     |
+| `updated_at` | DateTime   |                | CURRENT_TIMESTAMP | 更新时间     |
+
+### 索引
+
+| 索引名                                        | 字段                 | 类型 |
+| --------------------------------------------- | -------------------- | ---- |
+| `idx_cde_trial_sponsor_institution_name`      | `institution_name`   | 普通 |
+| `idx_cde_trial_sponsor_registration_number`   | `registration_number` | 普通 |
+
+---
+
+## 📊 cde_trial_drug 表结构
+
+### 表概述
+
+**表名**: `cde_trial_drug`
+
+**用途**: 存储试验药物明细数据（与 `cde_trial` 主表一对多关系）
+
+**ORM 模型**: `CDETrialDrug`（`database/models/cde_trial.py`）
+
+### 表结构
+
+| 序号 | 字段名               | 数据类型 | 约束        | 默认值 | 说明         |
+| ---- | -------------------- | -------- | ----------- | ------ | ------------ |
+| 1    | `id`                 | Integer  | PRIMARY KEY, AUTOINCREMENT | - | 自增主键   |
+| 2    | `registration_number`| String   | NOT NULL    | -      | 登记号       |
+| 3    | `drug_name`          | String   |             | NULL   | 药物名称     |
+| 4    | `drug_type`          | String   |             | NULL   | 药物类型     |
+| 5    | `indication`         | String   |             | NULL   | 适应症       |
+| 6    | `generic_name_cn`    | String   |             | NULL   | 中文通用名   |
+| 7    | `generic_name_en`    | String   |             | NULL   | 英文通用名   |
+| 8    | `product_name`       | String   |             | NULL   | 商品名称     |
+| 9    | `dosage_form`        | String   |             | NULL   | 剂型         |
+| 10   | `specification`      | String   |             | NULL   | 规格         |
+| 11   | `dosage_usage`       | String   |             | NULL   | 用法用量     |
+| 12   | `treatment_duration` | String   |             | NULL   | 用药时程     |
+
+### 审计字段（继承自 BaseModel）
+
+| 字段名       | 数据类型   | 约束           | 默认值            | 说明         |
+| ------------ | ---------- | -------------- | ----------------- | ------------ |
+| `sync_guid`  | String(36) | NOT NULL, UNIQUE | uuid4           | 同步唯一标识 |
+| `is_deleted` | Integer    | NOT NULL       | 0                 | 是否删除     |
+| `created_at` | DateTime   |                | CURRENT_TIMESTAMP | 创建时间     |
+| `updated_at` | DateTime   |                | CURRENT_TIMESTAMP | 更新时间     |
+
+### 索引
+
+| 索引名                                     | 字段                 | 类型 |
+| ------------------------------------------ | -------------------- | ---- |
+| `idx_cde_trial_drug_drug_name`             | `drug_name`          | 普通 |
+| `idx_cde_trial_drug_registration_number`   | `registration_number` | 普通 |
+
+---
+
+## 📊 cde_trial_ethic 表结构
+
+### 表概述
+
+**表名**: `cde_trial_ethic`
+
+**用途**: 存储伦理委员会审查信息明细数据（与 `cde_trial` 主表一对多关系）
+
+**ORM 模型**: `CDETrialEthic`（`database/models/cde_trial.py`）
+
+### 表结构
+
+| 序号 | 字段名               | 数据类型 | 约束        | 默认值 | 说明           |
+| ---- | -------------------- | -------- | ----------- | ------ | -------------- |
+| 1    | `id`                 | Integer  | PRIMARY KEY, AUTOINCREMENT | - | 自增主键     |
+| 2    | `registration_number`| String   | NOT NULL    | -      | 登记号         |
+| 3    | `name`               | String   |             | NULL   | 伦理委员会名称 |
+| 4    | `review_conclusion`  | String   |             | NULL   | 审查结论       |
+| 5    | `approval_date`      | String   |             | NULL   | 批准日期       |
+
+### 审计字段（继承自 BaseModel）
+
+| 字段名       | 数据类型   | 约束           | 默认值            | 说明         |
+| ------------ | ---------- | -------------- | ----------------- | ------------ |
+| `sync_guid`  | String(36) | NOT NULL, UNIQUE | uuid4           | 同步唯一标识 |
+| `is_deleted` | Integer    | NOT NULL       | 0                 | 是否删除     |
+| `created_at` | DateTime   |                | CURRENT_TIMESTAMP | 创建时间     |
+| `updated_at` | DateTime   |                | CURRENT_TIMESTAMP | 更新时间     |
+
+### 索引
+
+| 索引名                                    | 字段                 | 类型 |
+| ----------------------------------------- | -------------------- | ---- |
+| `idx_cde_trial_ethic_name`                | `name`               | 普通 |
+| `idx_cde_trial_ethic_registration_number` | `registration_number` | 普通 |
+
+---
+
+## 📊 cde_trial_statistic 表结构
+
+### 表概述
+
+**表名**: `cde_trial_statistic`
+
+**用途**: 存储试验统计指标数据（与 `cde_trial` 主表一对一关系，按 `registration_number` 唯一）
+
+**ORM 模型**: `CDETrialStatistic`（`database/models/cde_trial.py`）
+
+### 入组完成率指标
+
+| 序号 | 字段名                              | 数据类型 | 约束            | 默认值 | 说明                    |
+| ---- | ----------------------------------- | -------- | --------------- | ------ | ----------------------- |
+| 1    | `id`                                | Integer  | PRIMARY KEY, AUTOINCREMENT | - | 自增主键            |
+| 2    | `registration_number`               | String   | UNIQUE NOT NULL | -      | 登记号                  |
+| 3    | `enrollment_completion_rate_domestic` | Float  |                 | NULL   | 国内入组完成率(%)       |
+| 4    | `enrollment_completion_rate_foreign` | Float  |                 | NULL   | 国外入组完成率(%)       |
+| 5    | `enrollment_completion_rate_overall` | Float  |                 | NULL   | 总体入组完成率(%)       |
+| 6    | `domestic_contribution_rate`        | Float    |                 | NULL   | 国内入组贡献率(%)       |
+
+### 入组速度指标
+
+| 序号 | 字段名                              | 数据类型 | 约束 | 默认值 | 说明                    |
+| ---- | ----------------------------------- | -------- | ---- | ------ | ----------------------- |
+| 7    | `enrollment_speed_domestic`         | Float    |      | NULL   | 国内入组速度(人/天)     |
+| 8    | `enrollment_speed_foreign`          | Float    |      | NULL   | 国外入组速度(人/天)     |
+| 9    | `avg_enrollment_per_center_domestic` | Float   |      | NULL   | 国内平均每中心入组人数  |
+| 10   | `avg_enrollment_per_center_foreign` | Float    |      | NULL   | 国外平均每中心入组人数  |
+
+### 时间指标
+
+| 序号 | 字段名                    | 数据类型 | 约束 | 默认值 | 说明             |
+| ---- | ------------------------- | -------- | ---- | ------ | ---------------- |
+| 11   | `trial_total_duration_days` | Integer |      | NULL   | 试验总时长(天)   |
+| 12   | `startup_time_days`       | Integer  |      | NULL   | 启动时间(天)     |
+| 13   | `recruitment_period_days` | Integer  |      | NULL   | 招募期(天)       |
+| 14   | `followup_period_days`    | Integer  |      | NULL   | 随访期(天)       |
+
+### 试验设计分类
+
+| 序号 | 字段名         | 数据类型 | 约束 | 默认值 | 说明     |
+| ---- | -------------- | -------- | ---- | ------ | -------- |
+| 15   | `trial_phase`  | String   |      | NULL   | 试验分期 |
+| 16   | `design_type`  | String   |      | NULL   | 设计类型 |
+| 17   | `randomization` | String  |      | NULL   | 随机化   |
+| 18   | `blinding`     | String   |      | NULL   | 盲法     |
+| 19   | `trial_scope`  | String   |      | NULL   | 试验范围 |
+
+### 安全与保障指标
+
+| 序号 | 字段名          | 数据类型 | 约束 | 默认值 | 说明                       |
+| ---- | --------------- | -------- | ---- | ------ | -------------------------- |
+| 20   | `has_dmc`       | Integer  |      | 0      | 是否有数据监察委员会(0/1)  |
+| 21   | `has_insurance` | Integer  |      | 0      | 是否有受试者保险(0/1)      |
+
+### 终点与标准计数
+
+| 序号 | 字段名                   | 数据类型 | 约束 | 默认值 | 说明           |
+| ---- | ------------------------ | -------- | ---- | ------ | -------------- |
+| 22   | `primary_endpoint_count` | Integer  |      | NULL   | 主要终点数量   |
+| 23   | `secondary_endpoint_count` | Integer |      | NULL   | 次要终点数量   |
+| 24   | `inclusion_criteria_count` | Integer |      | NULL   | 入选标准条数   |
+| 25   | `exclusion_criteria_count` | Integer |      | NULL   | 排除标准条数   |
+| 26   | `criteria_total_count`   | Integer  |      | NULL   | 入排标准总条数 |
+
+### 受试者要求
+
+| 序号 | 字段名                     | 数据类型 | 约束 | 默认值 | 说明                     |
+| ---- | -------------------------- | -------- | ---- | ------ | ------------------------ |
+| 27   | `gender_requirement`       | String   |      | NULL   | 性别要求                 |
+| 28   | `age_requirement`          | String   |      | NULL   | 年龄要求                 |
+| 29   | `allows_healthy_volunteers` | Integer |      | 0      | 是否允许健康受试者(0/1)  |
+
+### 中心与研究者计数
+
+| 序号 | 字段名                     | 数据类型 | 约束 | 默认值 | 说明           |
+| ---- | -------------------------- | -------- | ---- | ------ | -------------- |
+| 30   | `participating_center_count` | Integer |      | NULL   | 参与中心总数   |
+| 31   | `domestic_center_count`    | Integer  |      | NULL   | 国内中心数     |
+| 32   | `foreign_center_count`     | Integer  |      | NULL   | 国外中心数     |
+| 33   | `pi_count`                 | Integer  |      | NULL   | 主要研究者人数 |
+
+### 药物相关指标
+
+| 序号 | 字段名                   | 数据类型 | 约束 | 默认值 | 说明               |
+| ---- | ------------------------ | -------- | ---- | ------ | ------------------ |
+| 34   | `drug_type`              | String   |      | NULL   | 药物类型           |
+| 35   | `test_drug_count`        | Integer  |      | NULL   | 试验药条数         |
+| 36   | `control_drug_count`     | Integer  |      | NULL   | 对照药条数         |
+| 37   | `is_combined_medication` | Integer  |      | 0      | 是否联合用药(0/1)  |
+
+### 状态与结果指标
+
+| 序号 | 字段名                | 数据类型 | 约束 | 默认值 | 说明                   |
+| ---- | --------------------- | -------- | ---- | ------ | ---------------------- |
+| 38   | `trial_status`        | String   |      | NULL   | 试验状态               |
+| 39   | `has_results_summary` | Integer  |      | 0      | 是否有结果摘要(0/1)    |
+| 40   | `is_terminated_early` | Integer  |      | 0      | 是否提前终止(0/1)      |
+
+### 综合指数
+
+| 序号 | 字段名                       | 数据类型 | 约束 | 默认值 | 说明         |
+| ---- | ---------------------------- | -------- | ---- | ------ | ------------ |
+| 41   | `enrollment_efficiency_index` | Float   |      | NULL   | 入组效率指数 |
+| 42   | `domestic_contribution_index` | Float   |      | NULL   | 国内贡献指数 |
+| 43   | `complexity_index`           | Float    |      | NULL   | 复杂度指数   |
+
+### 计算版本
+
+| 序号 | 字段名         | 数据类型 | 约束 | 默认值 | 说明     |
+| ---- | -------------- | -------- | ---- | ------ | -------- |
+| 44   | `calc_version` | String   |      | "1.0"  | 计算版本 |
+
+### 审计字段（继承自 BaseModel）
+
+| 字段名       | 数据类型   | 约束           | 默认值            | 说明         |
+| ------------ | ---------- | -------------- | ----------------- | ------------ |
+| `sync_guid`  | String(36) | NOT NULL, UNIQUE | uuid4           | 同步唯一标识 |
+| `is_deleted` | Integer    | NOT NULL       | 0                 | 是否删除     |
+| `created_at` | DateTime   |                | CURRENT_TIMESTAMP | 创建时间     |
+| `updated_at` | DateTime   |                | CURRENT_TIMESTAMP | 更新时间     |
+
+### 索引
+
+| 索引名                                    | 字段           | 类型 |
+| ----------------------------------------- | -------------- | ---- |
+| `idx_cde_trial_statistic_drug_type`       | `drug_type`    | 普通 |
+| `idx_cde_trial_statistic_trial_phase`     | `trial_phase`  | 普通 |
+| `idx_cde_trial_statistic_trial_status`    | `trial_status` | 普通 |
 
 ---
 
@@ -752,8 +1094,8 @@
 
 ### 1. primary_endpoints (主要终点)
 
-**字段**: `primary_endpoints`  
-**类型**: TEXT (JSON 数组字符串)  
+**字段**: `primary_endpoints`
+**类型**: Text (JSON 数组字符串)
 **说明**: 存储主要终点指标及评价时间的详细信息列表
 
 **JSON 结构示例**:
@@ -788,8 +1130,8 @@
 
 ### 2. secondary_endpoints (次要终点)
 
-**字段**: `secondary_endpoints`  
-**类型**: TEXT (JSON 数组字符串)  
+**字段**: `secondary_endpoints`
+**类型**: Text (JSON 数组字符串)
 **说明**: 存储次要终点指标及评价时间的详细信息列表
 
 **JSON 结构示例**:
@@ -824,8 +1166,8 @@
 
 ### 3. principal_investigator_info (主要研究者信息)
 
-**字段**: `principal_investigator_info`  
-**类型**: TEXT (JSON 数组字符串)  
+**字段**: `principal_investigator_info`
+**类型**: Text (JSON 数组字符串)
 **说明**: 存储主要研究者的详细信息列表
 
 **JSON 结构示例**:
@@ -864,8 +1206,8 @@
 
 ### 4. participating_institutions_info (参与机构信息)
 
-**字段**: `participating_institutions_info`  
-**类型**: TEXT (JSON 数组字符串)  
+**字段**: `participating_institutions_info`
+**类型**: Text (JSON 数组字符串)
 **说明**: 存储各参加机构的详细信息列表
 
 **JSON 结构示例**:
@@ -906,8 +1248,8 @@
 
 ### 5. ethics_committee_info (伦理委员会信息)
 
-**字段**: `ethics_committee_info`  
-**类型**: TEXT (JSON 数组字符串)  
+**字段**: `ethics_committee_info`
+**类型**: Text (JSON 数组字符串)
 **说明**: 存储伦理委员会的详细信息列表
 
 **JSON 结构示例**:
@@ -942,8 +1284,8 @@
 
 ### 6. test_drug (试验药物)
 
-**字段**: `test_drug`  
-**类型**: TEXT (JSON 数组字符串)  
+**字段**: `test_drug`
+**类型**: Text (JSON 数组字符串)
 **说明**: 存储试验药物的详细信息列表
 
 **JSON 结构示例**:
@@ -975,8 +1317,8 @@
 
 ### 7. control_drug (对照药物)
 
-**字段**: `control_drug`  
-**类型**: TEXT (JSON 数组字符串)  
+**字段**: `control_drug`
+**类型**: Text (JSON 数组字符串)
 **说明**: 存储对照药物的详细信息列表
 
 **JSON 结构示例**:
@@ -1003,8 +1345,8 @@
 
 ### 8. inclusion_criteria (纳入标准)
 
-**字段**: `inclusion_criteria`  
-**类型**: TEXT (JSON 字符串数组)  
+**字段**: `inclusion_criteria`
+**类型**: Text (JSON 字符串数组)
 **说明**: 存储纳入标准的列表，每个元素是一个字符串
 
 **JSON 结构示例**:
@@ -1026,8 +1368,8 @@
 
 ### 9. exclusion_criteria (排除标准)
 
-**字段**: `exclusion_criteria`  
-**类型**: TEXT (JSON 字符串数组)  
+**字段**: `exclusion_criteria`
+**类型**: Text (JSON 字符串数组)
 **说明**: 存储排除标准的列表，每个元素是一个字符串
 
 **JSON 结构示例**:
@@ -1051,8 +1393,8 @@
 
 ### 10. applicant_name (申请人名称)
 
-**字段**: `applicant_name`  
-**类型**: TEXT (JSON 字符串数组)  
+**字段**: `applicant_name`
+**类型**: String (JSON 字符串数组)
 **说明**: 存储申请人名称的列表，每个元素是一个字符串
 
 **JSON 结构示例**:
@@ -1076,8 +1418,8 @@
 
 ### 11. clinical_trial_results_summary (临床试验结果摘要)
 
-**字段**: `clinical_trial_results_summary`  
-**类型**: TEXT (JSON 数组字符串)  
+**字段**: `clinical_trial_results_summary`
+**类型**: Text (JSON 数组字符串)
 **说明**: 存储临床试验结果摘要信息，通常为空数组 `[]`
 
 **JSON 结构示例**:
@@ -1123,7 +1465,7 @@
    ```sql
    -- 查询包含主要终点数据的记录
    SELECT registration_number, primary_endpoints
-   FROM cde_trials
+   FROM cde_trial
    WHERE primary_endpoints IS NOT NULL AND primary_endpoints != '';
    ```
 
@@ -1132,126 +1474,316 @@
 ## 💻 SQL 创建语句
 
 ```sql
-CREATE TABLE IF NOT EXISTS cde_trials (
-    registration_number TEXT PRIMARY KEY,
-    first_public_info_date TEXT,
-    related_registration_number TEXT,
-    drug_name TEXT,
-    former_name TEXT,
-    drug_type TEXT,
-    acceptance_number TEXT,
+-- 临床试验主表
+CREATE TABLE IF NOT EXISTS cde_trial (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    registration_number VARCHAR NOT NULL UNIQUE,
+    first_public_info_date VARCHAR,
+    related_registration_number VARCHAR,
+    drug_name VARCHAR,
+    former_name VARCHAR,
+    drug_type VARCHAR,
+    acceptance_number VARCHAR,
     indication TEXT,
-    professional_title TEXT,
-    popular_title TEXT,
-    trial_protocol_number TEXT,
-    latest_protocol_version TEXT,
-    version_date TEXT,
-    combined_medication TEXT,
-    applicant_name TEXT,
-    contact_name TEXT,
-    contact_landline TEXT,
-    contact_mobile TEXT,
-    contact_email TEXT,
-    contact_address TEXT,
-    contact_zip_code TEXT,
+    professional_title VARCHAR,
+    popular_title VARCHAR,
+    trial_protocol_number VARCHAR,
+    latest_protocol_version VARCHAR,
+    version_date VARCHAR,
+    combined_medication VARCHAR,
+    applicant_name VARCHAR,
+    contact_name VARCHAR,
+    contact_landline VARCHAR,
+    contact_mobile VARCHAR,
+    contact_email VARCHAR,
+    contact_address VARCHAR,
+    contact_zip_code VARCHAR,
     trial_purpose TEXT,
-    trial_classification TEXT,
-    trial_phase TEXT,
-    design_type TEXT,
-    randomization TEXT,
-    blinding TEXT,
-    trial_scope TEXT,
-    age TEXT,
-    gender TEXT,
-    healthy_volunteers TEXT,
+    trial_classification VARCHAR,
+    trial_phase VARCHAR,
+    design_type VARCHAR,
+    randomization VARCHAR,
+    blinding VARCHAR,
+    trial_scope VARCHAR,
+    age VARCHAR,
+    gender VARCHAR,
+    healthy_volunteers VARCHAR,
     inclusion_criteria TEXT,
     exclusion_criteria TEXT,
     test_drug TEXT,
     control_drug TEXT,
     primary_endpoints TEXT,
     secondary_endpoints TEXT,
-    data_monitoring_committee TEXT,
-    insurance_for_subjects TEXT,
+    data_monitoring_committee VARCHAR,
+    insurance_for_subjects VARCHAR,
     principal_investigator_info TEXT,
     participating_institutions_info TEXT,
     ethics_committee_info TEXT,
-    trial_status TEXT,
-    trial_status_desc TEXT,
+    trial_status VARCHAR,
+    trial_status_desc VARCHAR,
     target_enrollment_domestic INTEGER,
     target_enrollment_foreign INTEGER,
     current_enrollment_domestic INTEGER,
     current_enrollment_foreign INTEGER,
     total_actual_enrollment_domestic INTEGER,
     total_actual_enrollment_foreign INTEGER,
-    target_enrollment TEXT,
-    current_enrollment TEXT,
-    total_actual_enrollment TEXT,
-    first_consent_date_domestic TEXT,
-    first_consent_date_foreign TEXT,
-    first_enrollment_date_domestic TEXT,
-    first_enrollment_date_foreign TEXT,
-    completion_date_domestic TEXT,
-    completion_date_foreign TEXT,
+    target_enrollment VARCHAR,
+    current_enrollment VARCHAR,
+    total_actual_enrollment VARCHAR,
+    first_consent_date_domestic VARCHAR,
+    first_consent_date_foreign VARCHAR,
+    first_enrollment_date_domestic VARCHAR,
+    first_enrollment_date_foreign VARCHAR,
+    completion_date_domestic VARCHAR,
+    completion_date_foreign VARCHAR,
     clinical_trial_results_summary TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    is_parsed INTEGER DEFAULT 0,
+    delete_status INTEGER DEFAULT 0,
+    sync_guid VARCHAR(36) NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6)))),
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX idx_cde_trial_delete_status ON cde_trial (delete_status);
+CREATE INDEX idx_cde_trial_is_parsed ON cde_trial (is_parsed);
+CREATE INDEX idx_cde_trial_registration_number ON cde_trial (registration_number);
+
+-- 变更日志表
+CREATE TABLE IF NOT EXISTS cde_trial_change_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    registration_number VARCHAR NOT NULL,
+    source_date VARCHAR NOT NULL,
+    compare_date VARCHAR NOT NULL,
+    related_registration_number_old VARCHAR,
+    related_registration_number_new VARCHAR,
+    former_name_old VARCHAR,
+    former_name_new VARCHAR,
+    popular_title_old VARCHAR,
+    popular_title_new VARCHAR,
+    trial_protocol_dup_reason_old VARCHAR,
+    trial_protocol_dup_reason_new VARCHAR,
+    latest_protocol_version_old VARCHAR,
+    latest_protocol_version_new VARCHAR,
+    version_date_old VARCHAR,
+    version_date_new VARCHAR,
+    contact_name_old VARCHAR,
+    contact_name_new VARCHAR,
+    contact_landline_old VARCHAR,
+    contact_landline_new VARCHAR,
+    contact_mobile_old VARCHAR,
+    contact_mobile_new VARCHAR,
+    contact_email_old VARCHAR,
+    contact_email_new VARCHAR,
+    contact_address_old VARCHAR,
+    contact_address_new VARCHAR,
+    contact_zip_code_old VARCHAR,
+    contact_zip_code_new VARCHAR,
+    funding_source_old VARCHAR,
+    funding_source_new VARCHAR,
+    inclusion_criteria_old TEXT,
+    inclusion_criteria_new TEXT,
+    exclusion_criteria_old TEXT,
+    exclusion_criteria_new TEXT,
+    insurance_for_subjects_old VARCHAR,
+    insurance_for_subjects_new VARCHAR,
+    principal_investigator_info_old TEXT,
+    principal_investigator_info_new TEXT,
+    participating_institutions_info_old TEXT,
+    participating_institutions_info_new TEXT,
+    trial_status_old VARCHAR,
+    trial_status_new VARCHAR,
+    current_enrollment_domestic_old INTEGER,
+    current_enrollment_domestic_new INTEGER,
+    current_enrollment_foreign_old INTEGER,
+    current_enrollment_foreign_new INTEGER,
+    sync_guid VARCHAR(36) NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6)))),
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX idx_cde_trial_change_log_unique ON cde_trial_change_log (registration_number, source_date, compare_date);
+
+-- 参与机构明细表
+CREATE TABLE IF NOT EXISTS cde_trial_institution (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    registration_number VARCHAR NOT NULL,
+    institution_name VARCHAR,
+    country_or_region VARCHAR,
+    province VARCHAR,
+    city VARCHAR,
+    postal_address VARCHAR,
+    is_lead_unit INTEGER DEFAULT 0,
+    sync_guid VARCHAR(36) NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6)))),
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_cde_trial_institution_institution_name ON cde_trial_institution (institution_name);
+CREATE INDEX idx_cde_trial_institution_registration_number ON cde_trial_institution (registration_number);
+
+-- 研究者明细表
+CREATE TABLE IF NOT EXISTS cde_trial_investigator (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    registration_number VARCHAR NOT NULL,
+    institution_name VARCHAR NOT NULL,
+    name VARCHAR,
+    degree VARCHAR,
+    professional_title VARCHAR,
+    phone VARCHAR,
+    email VARCHAR,
+    postal_address VARCHAR,
+    postal_code VARCHAR,
+    country_or_region VARCHAR,
+    province VARCHAR,
+    city VARCHAR,
+    is_principal_investigator INTEGER NOT NULL DEFAULT 0,
+    sync_guid VARCHAR(36) NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6)))),
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_cde_trial_investigator_institution_name ON cde_trial_investigator (institution_name);
+CREATE INDEX idx_cde_trial_investigator_name ON cde_trial_investigator (name);
+CREATE INDEX idx_cde_trial_investigator_registration_number ON cde_trial_investigator (registration_number);
+
+-- 申办方明细表
+CREATE TABLE IF NOT EXISTS cde_trial_sponsor (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    registration_number VARCHAR NOT NULL,
+    institution_name VARCHAR NOT NULL,
+    contact_name VARCHAR,
+    contact_landline VARCHAR,
+    contact_mobile VARCHAR,
+    contact_email VARCHAR,
+    contact_postal_address VARCHAR,
+    contact_postal_code VARCHAR,
+    sync_guid VARCHAR(36) NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6)))),
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_cde_trial_sponsor_institution_name ON cde_trial_sponsor (institution_name);
+CREATE INDEX idx_cde_trial_sponsor_registration_number ON cde_trial_sponsor (registration_number);
+
+-- 试验药物明细表
+CREATE TABLE IF NOT EXISTS cde_trial_drug (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    registration_number VARCHAR NOT NULL,
+    drug_name VARCHAR,
+    drug_type VARCHAR,
+    indication VARCHAR,
+    generic_name_cn VARCHAR,
+    generic_name_en VARCHAR,
+    product_name VARCHAR,
+    dosage_form VARCHAR,
+    specification VARCHAR,
+    dosage_usage VARCHAR,
+    treatment_duration VARCHAR,
+    sync_guid VARCHAR(36) NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6)))),
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_cde_trial_drug_drug_name ON cde_trial_drug (drug_name);
+CREATE INDEX idx_cde_trial_drug_registration_number ON cde_trial_drug (registration_number);
+
+-- 伦理委员会审查信息明细表
+CREATE TABLE IF NOT EXISTS cde_trial_ethic (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    registration_number VARCHAR NOT NULL,
+    name VARCHAR,
+    review_conclusion VARCHAR,
+    approval_date VARCHAR,
+    sync_guid VARCHAR(36) NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6)))),
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_cde_trial_ethic_name ON cde_trial_ethic (name);
+CREATE INDEX idx_cde_trial_ethic_registration_number ON cde_trial_ethic (registration_number);
+
+-- 试验统计指标表
+CREATE TABLE IF NOT EXISTS cde_trial_statistic (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    registration_number VARCHAR NOT NULL UNIQUE,
+    enrollment_completion_rate_domestic FLOAT,
+    enrollment_completion_rate_foreign FLOAT,
+    enrollment_completion_rate_overall FLOAT,
+    domestic_contribution_rate FLOAT,
+    enrollment_speed_domestic FLOAT,
+    enrollment_speed_foreign FLOAT,
+    avg_enrollment_per_center_domestic FLOAT,
+    avg_enrollment_per_center_foreign FLOAT,
+    trial_total_duration_days INTEGER,
+    startup_time_days INTEGER,
+    recruitment_period_days INTEGER,
+    followup_period_days INTEGER,
+    trial_phase VARCHAR,
+    design_type VARCHAR,
+    randomization VARCHAR,
+    blinding VARCHAR,
+    trial_scope VARCHAR,
+    has_dmc INTEGER DEFAULT 0,
+    has_insurance INTEGER DEFAULT 0,
+    primary_endpoint_count INTEGER,
+    secondary_endpoint_count INTEGER,
+    inclusion_criteria_count INTEGER,
+    exclusion_criteria_count INTEGER,
+    criteria_total_count INTEGER,
+    gender_requirement VARCHAR,
+    age_requirement VARCHAR,
+    allows_healthy_volunteers INTEGER DEFAULT 0,
+    participating_center_count INTEGER,
+    domestic_center_count INTEGER,
+    foreign_center_count INTEGER,
+    pi_count INTEGER,
+    drug_type VARCHAR,
+    test_drug_count INTEGER,
+    control_drug_count INTEGER,
+    is_combined_medication INTEGER DEFAULT 0,
+    trial_status VARCHAR,
+    has_results_summary INTEGER DEFAULT 0,
+    is_terminated_early INTEGER DEFAULT 0,
+    enrollment_efficiency_index FLOAT,
+    domestic_contribution_index FLOAT,
+    complexity_index FLOAT,
+    calc_version VARCHAR DEFAULT '1.0',
+    sync_guid VARCHAR(36) NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6)))),
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_cde_trial_statistic_drug_type ON cde_trial_statistic (drug_type);
+CREATE INDEX idx_cde_trial_statistic_trial_phase ON cde_trial_statistic (trial_phase);
+CREATE INDEX idx_cde_trial_statistic_trial_status ON cde_trial_statistic (trial_status);
 ```
-
----
-
-## 🔧 相关操作函数
-
-### 创建表
-
-- **函数**: `create_cde_trials_table(db: SQLiteClient)`
-- **位置**: `store.py`
-
-### 检查记录是否存在
-
-- **函数**: `cde_trials_exists(db: SQLiteClient, registration_number: str) -> bool`
-- **位置**: `store.py`
-
-### 插入或更新数据
-
-- **函数**: `insert_or_replace_cde_trials_data(db: SQLiteClient, data: Dict) -> bool`
-- **位置**: `store.py`
-- **说明**:
-  - 根据 `registration_number` 判断记录是否存在
-  - 存在则更新所有字段（除 `registration_number`, `created_at`）
-  - 不存在则插入新记录
-  - 返回 `True` 表示插入，`False` 表示更新
-
----
-
-## 📊 使用场景
-
-1. **数据抓取阶段** (`spiders/cde/scraper/`)
-   - 从网页抓取临床试验列表信息
-   - 解析 HTML 内容提取结构化数据
-
-2. **数据解析阶段** (`spiders/cde/parser/`)
-   - 从 HTML 文件解析临床试验详细信息
-   - 调用 `insert_or_replace_cde_trials_data()` 插入或更新数据
-
-3. **数据查询**
-   - 通过 `registration_number` 查询完整的研究信息
 
 ---
 
 ## ⚠️ 注意事项
 
-1. **主键唯一性**: `registration_number` 必须唯一，重复插入会更新现有记录
-2. **数据类型**: 入组人数相关字段使用 `INTEGER` 类型，其他字段使用 `TEXT` 类型
-3. **时间戳**: `created_at` 在插入时设置，`updated_at` 在插入和更新时都会更新
-4. **数据完整性**: 插入前应检查 `cde_trials_exists()` 了解记录是否存在
-5. **字段分组**: 字段按功能分组（药品信息、联系人、试验设计、受试者、入组人数、时间等），便于理解和使用
+1. **主键唯一性**: `id` 为自增主键；`cde_trial` 和 `cde_trial_statistic` 的 `registration_number` 有 UNIQUE 约束
+2. **数据类型**: 入组人数相关字段使用 `Integer` 类型，统计指标中比率使用 `Float`，长文本字段使用 `Text`，其余字段使用 `String`
+3. **审计字段**: 所有表继承 `BaseModel`，自动包含 `sync_guid`（UUID 唯一标识）、`is_deleted`（软删除标记）、`created_at`（创建时间）、`updated_at`（更新时间）
+4. **软删除**: `is_deleted` 字段用于软删除（0=未删除），`delete_status` 字段为业务层面的删除标记
+5. **索引**: 各表均定义了业务查询所需的索引，变更日志表有 `(registration_number, source_date, compare_date)` 的唯一索引
+6. **字段分组**: 字段按功能分组（药品信息、联系人、试验设计、受试者、入组人数、时间等），便于理解和使用
 
 ---
 
 ## 📈 数据特点
 
-- **字段数量**: 62 个字段
-- **数据类型**: 主要为 TEXT 类型，入组人数字段为 INTEGER
+- **表数量**: 8 张表（1 主表 + 7 明细/日志表）
+- **主表字段数量**: 67 个字段（含审计字段）
+- **数据类型**: 主要为 String 类型，入组人数字段为 Integer，长文本字段为 Text，统计指标中比率为 Float
 - **数据来源**: CDE（药品审评中心）官网
 - **更新策略**: 根据 `registration_number` 判断，存在则更新，不存在则插入
+- **关系模型**: `cde_trial` 主表与 `cde_trial_institution`/`cde_trial_investigator`/`cde_trial_sponsor`/`cde_trial_drug`/`cde_trial_ethic` 为一对多关系，与 `cde_trial_statistic` 为一对一关系
