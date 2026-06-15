@@ -11,10 +11,10 @@
 
 ## 标准流程（推荐）
 
-1. 修改模型（`app/models/`）。
+1. 修改模型（`app/database/models/`）。
 2. 确保模型被注册（至少满足下面两处）：
-   - `app/models/__init__.py` 导入新模型；
-   - `app/db/base.py` 导入新模型并加入 `__all__`。
+   - `app/database/models/__init__.py` 导入新模型（`alembic/env.py` 依赖此包注册元数据）；
+   - `app/database/base.py` 导入新模型并加入 `__all__`（与项目聚合导出约定一致）。
 3. 生成迁移脚本：
    - `alembic revision --autogenerate -m "xxx"`
 4. 人工检查迁移脚本（非常关键）：
@@ -45,10 +45,10 @@ alembic history
 
 ### 1) 模型改动
 
-在 `app/models/system/sys_task.py` 新增/调整字段后，确认 `SysTask` 已被以下文件导入：
+在 `app/database/models/system/sys_task.py` 新增/调整字段后，确认 `SysTask` 已被以下文件导入：
 
-- `app/models/__init__.py`
-- `app/db/base.py`
+- `app/database/models/__init__.py`
+- `app/database/base.py`
 
 如果未导入，`autogenerate` 可能识别不到新表或差异。
 
@@ -124,8 +124,8 @@ autogenerate 误生成了 SQLite 不支持的 `ALTER COLUMN` 语句。
 
 ## 最小自检清单
 
-- [ ] 新模型已在 `app/models/__init__.py` 导入
-- [ ] 新模型已在 `app/db/base.py` 导入并加入 `__all__`
+- [ ] 新模型已在 `app/database/models/__init__.py` 导入
+- [ ] 新模型已在 `app/database/base.py` 导入并加入 `__all__`
 - [ ] 迁移文件仅包含本次必要变更
 - [ ] 本地 `alembic upgrade head` 可成功执行
 - [ ] `alembic current` 指向最新 `head`

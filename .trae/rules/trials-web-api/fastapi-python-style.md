@@ -10,7 +10,7 @@
 - 采用「入参对象、出参对象」（RORO）模式。
 
 Python / FastAPI
-- 允许全链路异步：路由、依赖、Service、CRUD 可统一使用 async def。
+- 允许全链路异步：路由、依赖、Service、Repository 可统一使用 `async def`。
 - 纯 CPU 且无 I/O 的逻辑可使用 def；涉及数据库、文件、网络等 I/O 必须使用 async def。
 - 所有函数签名使用类型提示；入参校验优先用 Pydantic 模型，少用裸字典。
 - 文件结构建议：导出路由、子路由、工具、静态资源、类型（模型、Schema 等）。

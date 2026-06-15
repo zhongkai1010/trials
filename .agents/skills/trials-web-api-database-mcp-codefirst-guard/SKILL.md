@@ -1,6 +1,6 @@
 ---
 name: trials-web-api-database-mcp-codefirst-guard
-description: 查库优先 MCP（app.db）；改表 Code First：models→base 导入→autogenerate→迁移说明→upgrade→MCP 校验。 适用于 `trials-web-api/` 目录。
+description: 查库优先 MCP（app.db）；改表 Code First：database/models→database/base 导入→autogenerate→迁移说明→upgrade→MCP 校验。 适用于 `trials-web-api/` 目录。
 ---
 
 # 数据库 MCP + Code First（精简）
@@ -12,8 +12,8 @@ description: 查库优先 MCP（app.db）；改表 Code First：models→base �
 
 ## 改 `app.db` 表结构（强制顺序）
 
-1. 改 `app/models/`（新表含 `id`、`created_at`、`updated_at`；文件头+类+关键字段注释）  
-2. `app/db/base.py` 导入新模型  
+1. 改 `app/database/models/`（新表含 `id`、`created_at`、`updated_at`；文件头+类+关键字段注释）  
+2. `app/database/base.py` 导入新模型  
 3. `alembic revision --autogenerate -m "..."`  
 4. 写**迁移说明**（背景、表、字段、兼容、回滚）  
 5. `alembic upgrade head`  
@@ -37,7 +37,7 @@ description: 查库优先 MCP（app.db）；改表 Code First：models→base �
 ## autogenerate 前检查
 
 - [ ] 模型已保存；新表含公共三字段  
-- [ ] `base.py` 已导入  
+- [ ] `app/database/base.py` 已导入  
 - [ ] 与 [trials-web-api-database-design-spec](../trials-web-api-database-design-spec/SKILL.md) 一致  
 
 表结构设计细则见 **database-design-spec**。

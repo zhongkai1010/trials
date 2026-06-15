@@ -12,7 +12,7 @@
 
 - 固定命名：`page`（从 1）、`limit`（有上限）、`order`（`asc` / `desc`）、`sort`（后端白名单列名，**蛇形**，与 ORM 列名一致）。
 - 管理端分页列表默认排序建议：`sort=createdAt` + `order=desc`（即按 `created_at` 倒序），保证新建数据优先展示。
-- **实现位置**：`app/api/deps.py` 中 `get_pagination_params`。
+- **实现位置**：`app/routers/deps.py` 中 `get_pagination_params`。
 - **`sort` 入参兼容**：允许客户端传与 JSON 一致的小驼峰列名（如 `createdAt`），依赖内用 `app.utils.str_utils.to_snake` 归一为蛇形后再参与排序白名单；仍可直接传蛇形（如 `created_at`）。
 
 ## GET 查询参数与响应字段命名一致
@@ -45,7 +45,7 @@
 
 ## 异步实现约定（允许并推荐）
 
-- 本仓库 API 允许并推荐使用异步实现：路由、依赖、Service、CRUD 可使用 `async def`。
+- 本仓库 API 允许并推荐使用异步实现：路由、依赖、Service、Repository 可使用 `async def`。
 - 涉及数据库、文件、网络等 I/O 的流程，优先异步（如 `AsyncSession` + `await`）。
 - 纯 CPU 且无 I/O 的小型工具函数可保留 `def`。
 - 新增接口或重构时，在不改变 HTTP 契约（路径、Query、响应结构）的前提下，可将同步实现迁移为异步实现。
@@ -53,7 +53,7 @@
 ## 自检（改 API 前过一遍）
 
 - [ ] Path 无业务 `{id}`。
-- [ ] GET 列表含 `page` / `limit` / `order` / `sort`，且 `sort` 白名单在 CRUD 层有定义。
+- [ ] GET 列表含 `page` / `limit` / `order` / `sort`，且 `sort` 白名单在 Repository 层有定义。
 - [ ] GET 筛选 Query 的 **OpenAPI/URL 参数名**与响应 JSON **小驼峰**一致（含 `id`、`type` 等特殊项按上文）。
 - [ ] GET 筛选参数在 Swagger 中可见 `description`（必要时将 `Depends(FilterDto)` 调整为 `Query` 方案）。
 - [ ] 列表项符合读 DTO 与 ORM 约定。

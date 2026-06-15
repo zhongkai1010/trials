@@ -19,6 +19,8 @@
   - 修改 Worker 时读取 `.agents/skills/trials-spider-workers-structure/SKILL.md`。
   - 修改数据库访问时读取 `.agents/skills/trials-spider-sqlite/SKILL.md`。
 - 涉及 `trials-web-api/**`：
+  - 修改 `app/services/**/*_service.py` 时读取 `.agents/rules/trials-web-api-services-style.md`。
+  - 修改 `app/database/repositories/**/*.py` 时读取 `.agents/rules/trials-web-api-repositories-style.md`。
   - 按需读取 API 设计、数据库设计、FastAPI 结构、Service 层、日志规范等技能。
 - 涉及 `trials-web-admin/**`：
   - 按需读取表格页面、弹框组件、API 模型定义等技能。
@@ -57,7 +59,7 @@ python -m py_compile path/to/file.py
 
 - API 层保持轻量，只做参数接收和响应包装。
 - 业务编排放到 `services/`。
-- 单表查询和可复用数据访问放到 `crud/`。
+- 单表查询和可复用数据访问放到 `app/database/repositories/`。
 - 业务参数不要放到 Path 参数中，除非它确实是资源标识。
 - GET 列表接口遵循统一分页和查询约定。
 - 响应 Schema 字段应补充 `description`，方便 Swagger 展示。

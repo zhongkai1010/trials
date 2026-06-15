@@ -31,7 +31,7 @@ description: 表设计：id/时间审计、字段物理顺序、ORM 字段前中
 
 ## Code First
 
-- 先改 `app/models`，索引写迁移说明；全流程遵守 [database-mcp-codefirst-guard](../database-mcp-codefirst-guard/SKILL.md)。
+- 先改 `app/database/models/`，索引写迁移说明；全流程遵守 [database-mcp-codefirst-guard](../trials-web-api-database-mcp-codefirst-guard/SKILL.md)。
 
 ## 自检
 

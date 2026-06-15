@@ -10,6 +10,8 @@
   - 修改 Worker 时读取 `.agents/skills/trials-spider-workers-structure/SKILL.md`。
   - 修改数据库访问时读取 `.agents/skills/trials-spider-sqlite/SKILL.md`。
 - 涉及 `trials-web-api/**`：
+  - 修改 `app/services/**/*_service.py` 时读取 `.agents/rules/trials-web-api-services-style.md`。
+  - 修改 `app/database/repositories/**/*.py` 时读取 `.agents/rules/trials-web-api-repositories-style.md`。
   - 按需读取 API 设计、数据库设计、FastAPI 结构、Service 层、日志规范等技能。
 - 涉及 `trials-web-admin/**`：
   - 按需读取表格页面、弹框组件、API 模型定义等技能。
