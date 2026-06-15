@@ -13,22 +13,22 @@ description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/
 
 数据库读写见 [trials-spider-sqlite](../trials-spider-sqlite/SKILL.md)（`database` 包，禁止 `apps/*/database/`）。
 
----
+***
 
 ## Quick start
 
-| 项 | 规范 |
-|----|------|
-| 目录 | `1_scraper`、`2_download` … 数字前缀表示执行顺序 |
-| 核心文件 | `run.py`（Config + Worker 类）、`main.py`（仅调用 `XxxWorker.main()`） |
-| 禁止 | `task.py`、`def run()` 兼容函数、`apps/*/database/`、独立 `_XxxPageTask` 类 |
-| 步骤 | `with self.step(n, desc)` 记录步骤与分隔线 |
-| 并发 | `split_task_ranges` + `run_thread_pool` + Worker `@staticmethod` |
-| 抽象 | 不引入中间基类；公共能力复用 `BaseWorker` + `utils/` 纯函数 + `Repository` |
-| 浏览器 | 每线程独立 browser；`try/finally` 确保释放；线程内复用 context/page |
-| 写入 | 分批提交 + 逐条回退；单批异常不丢整批数据 |
+| 项    | 规范                                                                |
+| ---- | ----------------------------------------------------------------- |
+| 目录   | `1_scraper`、`2_download` … 数字前缀表示执行顺序                             |
+| 核心文件 | `run.py`（Config + Worker 类 + `if __name__ == "__main__"` 入口），**无特殊情况不单独创建 `main.py`**     |
+| 禁止   | `task.py`、`def run()` 兼容函数、`apps/*/database/`、独立 `_XxxPageTask` 类 |
+| 步骤   | `with self.step(n, desc)` 记录步骤与分隔线                                |
+| 并发   | `split_task_ranges` + `run_thread_pool` + Worker `@staticmethod`  |
+| 抽象   | 不引入中间基类；公共能力复用 `BaseWorker` + `utils/` 纯函数 + `Repository`         |
+| 浏览器  | 每线程独立 browser；`try/finally` 确保释放；线程内复用 context/page               |
+| 写入   | 分批提交 + 逐条回退；单批异常不丢整批数据                                            |
 
----
+***
 
 ## 一、目录与文件结构
 
@@ -38,31 +38,27 @@ apps/<app>/workers/
 ├── 1_country_code/
 │   ├── __init__.py          # from .run import XxxWorker, XxxConfig
 │   ├── __main__.py          # 可选：python -m workers.1_country_code
-│   ├── main.py              # ★ 单独运行入口（几行）
-│   └── run.py               # ★ Config dataclass + Worker(BaseWorker)
+│   └── run.py               # ★ Config dataclass + Worker(BaseWorker) + 入口
 └── 2_xxx/
     └── ...
 ```
 
 **不再创建** `task.py`。多线程逻辑放在 Worker 的 `@staticmethod`（如 `_process_range`）中。
 
-### main.py — 单独运行
+### 单独运行入口
+
+每个 Worker 的 `run.py` 末尾直接写入口，**无需单独创建 `main.py`**：
 
 ```python
-"""国家/区划代码 worker 单独运行入口."""
-
-from .run import CountryCodeWorker
-
-
-def main() -> None:
-    CountryCodeWorker.main()
-
+# run.py 末尾
 
 if __name__ == "__main__":
-    main()
+    XxxWorker.main()
 ```
 
 `BaseWorker.main()` 会：`load_runtime` → 构造实例 → `run()`（打启动/汇总日志）→ `execute()`。
+
+仅在 Worker 需要额外初始化逻辑（如预下载依赖、动态注册钩子等**特殊场景**）时才考虑单独 `main.py`，否则一律在 `run.py` 末尾写入口。
 
 ### run.py — Config + Worker
 
@@ -78,7 +74,7 @@ if __name__ == "__main__":
 
 修改 `apps/*/workers/*/run.py` 时，模块 docstring、类 docstring、函数 docstring、`with self.step(...)` 步骤描述、日志文本、`# region` 标题和普通注释默认使用中文；除非第三方 API、固定英文术语或协议字段要求英文，不要无故把原有中文说明改成英文。
 
-**`run.py` 文件中的 `if` 判断、`for` 循环、函数调用必须加单行中文注释**，说明业务意图而非翻译代码：
+**`run.py`** **文件中的** **`if`** **判断、`for`** **循环、函数调用必须加单行中文注释**，说明业务意图而非翻译代码：
 
 ```python
 # run.py 中的注释示例
@@ -130,7 +126,7 @@ from .run import AcceptWorker, AcceptConfig
 __all__ = ["AcceptWorker", "AcceptConfig"]
 ```
 
----
+***
 
 ## 二、禁止模式（迁移后不得回退）
 
@@ -144,9 +140,10 @@ def run(section, config, logger=None) -> Dict[str, Any]:
 
 ```python
 # ✅
-# main.py
-CountryCodeWorker.main()
-# 应用 main.py
+# run.py 末尾
+if __name__ == "__main__":
+    CountryCodeWorker.main()
+# 应用 main.py 批量编排
 worker = CountryCodeWorker(config, logger)
 result = worker.execute()
 ```
@@ -193,21 +190,21 @@ executor.submit(AcceptWorker._process_page_range, start, end + 1, idx, cfg, targ
 
 一律使用 `database.repositories.*`（见 sqlite Skill）。
 
----
+***
 
 ## 三、命名约定
 
-| 目录名 | Worker 类 | Config 类 | `SECTION` |
-|--------|-----------|-----------|-----------|
-| `1_country_code` | `CountryCodeWorker` | `CountryCodeConfig` | `"country_code"` |
-| `3_parser` | `ParserWorker` | `ParserConfig` | `"parser"` |
+| 目录名              | Worker 类             | Config 类             | `SECTION`        |
+| ---------------- | -------------------- | -------------------- | ---------------- |
+| `1_country_code` | `CountryCodeWorker`  | `CountryCodeConfig`  | `"country_code"` |
+| `3_parser`       | `ParserWorker`       | `ParserConfig`       | `"parser"`       |
 | `6_consultation` | `ConsultationWorker` | `ConsultationConfig` | `"consultation"` |
 
 - 目录：`数字_小写下划线`
 - 类名：去掉数字前缀 → PascalCase + `Worker` / `Config`
 - `SECTION` = 去掉数字前缀的下划线名（与 `config.ini` 节点一致）
 
----
+***
 
 ## 四、Config dataclass
 
@@ -237,7 +234,7 @@ class ConsultationConfig(BrowserConfig, DatabaseConfig):
 - 标配：`name`、`enabled`、`log_filename`
 - 按需：`target_url`、`thread_count`、`download_dir` 等
 
----
+***
 
 ## 五、Worker 类核心方法
 
@@ -337,7 +334,7 @@ def _run_thread_fetch(self, cfg, target_url, task_ranges):
     return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 ```
 
-**`_process_page_range` 推荐参数顺序**（页码类任务）：
+**`_process_page_range`** **推荐参数顺序**（页码类任务）：
 
 ```python
 @staticmethod
@@ -367,7 +364,7 @@ def _upsert_batch(cfg, records, logger, is_sync=0):
 
 跨库路径用 `session_scope(cfg.other_db_path)`（见 sqlite Skill）。
 
-### 多阶段 Worker（如 chemical_drug）
+### 多阶段 Worker（如 chemical\_drug）
 
 每个阶段一个 `_run_xxx_fetch` + 对应 `@staticmethod _process_xxx_range`，均通过 `XxxWorker._method` 提交。
 
@@ -403,7 +400,7 @@ def _process_range(start_idx, end_idx, thread_id, cfg, logger, ...):
 
 **加载策略建议**：若只需 `<title>` 等早期就绪内容，用 `wait_until="commit"` + `timeout=5000` 替代 `domcontentloaded`；对不稳定页面增加 1 次重试。
 
----
+***
 
 ## 六、config.ini
 
@@ -420,7 +417,7 @@ thread_count = 5
 
 公共节点：`[main]`、`[log]`、`[database]`、`[browser]`（及应用特有节如 `[chictr]`）。
 
----
+***
 
 ## 七、workers/__init__.py 注册
 
@@ -452,7 +449,7 @@ CDE 等从仓库根以包运行时应写 **`package="apps.cde.workers"`**（完�
 
 新增 worker 必须同步更新 `_WORKER_DIRS`、`_WORKER_CLASSES`、`__all__`。
 
----
+***
 
 ## 八、应用 main.py 编排
 
@@ -479,9 +476,9 @@ def main():
         result = worker.execute()  # 注意：批量跑用 execute()，不是 main()
 ```
 
-单独调试某个 worker：在 `apps/<app>` 下 `python -m workers.3_parser` 或进入 worker 目录执行 `main.py`。
+单独调试某个 worker：在 `apps/<app>` 下 `python -m workers.3_parser` 或 `python workers/3_parser/run.py`。
 
----
+***
 
 ## 九、应用层 `utils/` 辅助模块
 
@@ -501,7 +498,7 @@ from utils.parser_details import parse_from_html
 - **不含**线程池、`split_task_ranges`、`with self.step` 编排
 - **不含**裸 SQL；数据库走 Repository
 
----
+***
 
 ## 十、抽象边界与代码组织原则
 
@@ -520,12 +517,12 @@ from utils.parser_details import parse_from_html
 
 ### 10.2 抽象边界判断标准
 
-| 适合抽象 | 不适合抽象 |
-|----------|-----------|
-| 纯数据处理函数（输入→输出，无副作用） | Worker 中间基类（涉及生命周期、配置、步骤编排） |
-| 数据库访问层（Repository） | 相似但不完全相同的业务逻辑 |
-| 配置基类（`DatabaseConfig`、`BrowserConfig` 等） | 处于验证期的清洗/匹配规则 |
-| **已稳定运行 ≥ 3 个版本且未发生结构性变更的逻辑** | **仍在随验证结果调整的逻辑** |
+| 适合抽象                                     | 不适合抽象                       |
+| ---------------------------------------- | --------------------------- |
+| 纯数据处理函数（输入→输出，无副作用）                      | Worker 中间基类（涉及生命周期、配置、步骤编排） |
+| 数据库访问层（Repository）                       | 相似但不完全相同的业务逻辑               |
+| 配置基类（`DatabaseConfig`、`BrowserConfig` 等） | 处于验证期的清洗/匹配规则               |
+| **已稳定运行 ≥ 3 个版本且未发生结构性变更的逻辑**            | **仍在随验证结果调整的逻辑**            |
 
 ### 10.3 分阶段抽象流程
 
@@ -543,12 +540,12 @@ from utils.parser_details import parse_from_html
 
 ### 10.4 当前抽象层级定位
 
-| 层级 | 内容 | 状态 |
-|------|------|------|
-| `BaseWorker` | 生命周期、`step()`、`split_task_ranges`、`run_thread_pool`、`aggregate_thread_results` | **已稳定，可继承** |
-| `common/` 工具 | `normalize_name`、`classify_name`、`load_database_config`、`load_browser_config` | **已稳定，可直接调用** |
-| `apps/<app>/utils/` | 名称清洗、解析、匹配等纯函数 | **已稳定，可复用** |
-| `database/repositories/` | 表级 CRUD、upsert、批量写入 | **已稳定，可注入** |
+| 层级                       | 内容                                                                             | 状态            |
+| ------------------------ | ------------------------------------------------------------------------------ | ------------- |
+| `BaseWorker`             | 生命周期、`step()`、`split_task_ranges`、`run_thread_pool`、`aggregate_thread_results` | **已稳定，可继承**   |
+| `common/` 工具             | `normalize_name`、`classify_name`、`load_database_config`、`load_browser_config`  | **已稳定，可直接调用** |
+| `apps/<app>/utils/`      | 名称清洗、解析、匹配等纯函数                                                                 | **已稳定，可复用**   |
+| `database/repositories/` | 表级 CRUD、upsert、批量写入                                                            | **已稳定，可注入**   |
 
 **不新增** `CategoryCleansingWorker`、`SourceExtractWorker` 等中间基类。当前 `BaseWorker` + `utils/` + `Repository` 三层抽象已足够覆盖所有 Worker 的公共能力需求。
 
@@ -556,13 +553,13 @@ from utils.parser_details import parse_from_html
 
 当多个 Worker 出现结构相似时，优先保持独立而非立刻抽取基类：
 
-| 场景 | 做法 |
-|------|------|
-| 几个 Worker 的清洗函数不同但步骤编排相同 | 保持独立文件；步骤编排的重复是**可接受的**（每个文件独立可读） |
-| 多个 Worker 用到完全相同的配置加载逻辑 | 已在 `common/config.py` 中提供 `load_database_config` 等复用 |
-| 多个 Worker 需要相同的线程池模式 | 已在 `BaseWorker.run_thread_pool` 中提供 |
+| 场景                       | 做法                                                   |
+| ------------------------ | ---------------------------------------------------- |
+| 几个 Worker 的清洗函数不同但步骤编排相同 | 保持独立文件；步骤编排的重复是**可接受的**（每个文件独立可读）                    |
+| 多个 Worker 用到完全相同的配置加载逻辑  | 已在 `common/config.py` 中提供 `load_database_config` 等复用 |
+| 多个 Worker 需要相同的线程池模式     | 已在 `BaseWorker.run_thread_pool` 中提供                  |
 
----
+***
 
 ## 十一、日志与异常
 
@@ -608,35 +605,35 @@ def _safe_batch_upsert(repo, records, batch_size=500):
 
 **批量大小参考**：
 
-| 场景 | 推荐批量 | 原因 |
-|------|---------|------|
-| `upsert`（按唯一键） | 500-1000 | 需 `SELECT` 预加载，过大 batch 导致内存膨胀 |
-| `update`（按条件批量同值） | 2000-5000 | 无冲突检测，纯写入；但 SQLite 单事务过大有锁风险 |
-| `insert`（纯追加） | 200-500 | 每条独立，无预加载；`executemany` SQL 长度有限 |
-| 涉及 JSON 合并的更新 | 逐条 | 逻辑复杂，批量无收益 |
+| 场景                | 推荐批量      | 原因                               |
+| ----------------- | --------- | -------------------------------- |
+| `upsert`（按唯一键）    | 500-1000  | 需 `SELECT` 预加载，过大 batch 导致内存膨胀   |
+| `update`（按条件批量同值） | 2000-5000 | 无冲突检测，纯写入；但 SQLite 单事务过大有锁风险     |
+| `insert`（纯追加）     | 200-500   | 每条独立，无预加载；`executemany` SQL 长度有限 |
+| 涉及 JSON 合并的更新     | 逐条        | 逻辑复杂，批量无收益                       |
 
----
+***
 
 ## 十二、新 Worker 检查清单
 
-| 检查项 | 要求 |
-|--------|------|
-| 文件 | 仅有 `run.py` + `main.py` + `__init__.py`（可选 `__main__.py`），**无** `task.py` |
-| run.py | 仅一个 Worker 类 + Config dataclass |
-| 入口 | 无 `def run()`；`main.py` 调用 `XxxWorker.main()` |
-| 配置 | `load_config()` 内联，无 `_load_xxx_config` |
-| 并发 | `XxxWorker._process_xxx` 静态方法 + `run_thread_pool` |
-| 步骤 | `with self.step(n, desc)` |
-| 抽象 | 不引入中间基类（如 `CategoryCleansingWorker`）；公共能力复用 `BaseWorker` + `utils/` + `Repository` |
-| 浏览器 | 涉及 Playwright 时，每线程独立创建/销毁 browser；`try/finally` 确保释放 |
-| 写入安全 | 批量写入使用分批提交 + 逐条回退，单批异常不丢整批数据 |
-| 中文注释 | docstring、步骤、日志默认中文；`if`/`for`/函数调用必须加 `#` 单行中文注释，说明业务意图 |
-| 返回 | `make_result` / `empty_result` |
-| 数据库 | `database.repositories`，无 `apps/*/database` |
-| 注册 | `workers/__init__.py` 映射与 `__all__` 已更新 |
-| 应用 main | `_WORKER_CLASSES` 已加入新 Worker |
+| 检查项     | 要求                                                                                 |
+| ------- | ---------------------------------------------------------------------------------- |
+| 文件      | 仅有 `run.py` + `__init__.py`（可选 `__main__.py`），**无** `task.py`、**无** `main.py`（无特殊情况时）          |
+| run.py  | 仅一个 Worker 类 + Config dataclass                                                    |
+| 入口      | 无 `def run()`；`run.py` 末尾 `if __name__ == "__main__": XxxWorker.main()`                                      |
+| 配置      | `load_config()` 内联，无 `_load_xxx_config`                                            |
+| 并发      | `XxxWorker._process_xxx` 静态方法 + `run_thread_pool`                                  |
+| 步骤      | `with self.step(n, desc)`                                                          |
+| 抽象      | 不引入中间基类（如 `CategoryCleansingWorker`）；公共能力复用 `BaseWorker` + `utils/` + `Repository` |
+| 浏览器     | 涉及 Playwright 时，每线程独立创建/销毁 browser；`try/finally` 确保释放                              |
+| 写入安全    | 批量写入使用分批提交 + 逐条回退，单批异常不丢整批数据                                                       |
+| 中文注释    | docstring、步骤、日志默认中文；`if`/`for`/函数调用必须加 `#` 单行中文注释，说明业务意图                           |
+| 返回      | `make_result` / `empty_result`                                                     |
+| 数据库     | `database.repositories`，无 `apps/*/database`                                        |
+| 注册      | `workers/__init__.py` 映射与 `__all__` 已更新                                            |
+| 应用 main | `_WORKER_CLASSES` 已加入新 Worker                                                      |
 
----
+***
 
 ## 适用范围
 
