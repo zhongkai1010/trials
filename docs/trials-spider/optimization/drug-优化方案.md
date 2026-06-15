@@ -9,7 +9,7 @@
 
 ### 1.1 整体处理逻辑与架构设计
 
-本项目实现了一条完整的药品名称数据清洗流水线，从多数据源采集原始药品名称，经过规范化、分类清洗、去噪声、聚合，最终通过 API 匹配正式通用名。整体架构遵循 **采集 → 规范化 → 分类清洗 → 去噪声 → 聚合标准表 → API 匹配** 的六阶段流水线模式。
+本项目实现了一条完整的药品名称数据清洗流水线，从多数据源采集原始药品名称，经过规范化、分类清洗、聚合，最终通过 API 匹配正式通用名。整体架构遵循 **采集 → 规范化 → 分类清洗 → 聚合标准表 → API 匹配** 的五阶段流水线模式。
 
 ```
 ┌─────────────┐    ┌─────────────┐    ┌──────────────┐
@@ -32,12 +32,7 @@
        │                             │              │
        ▼                             │              │
 ┌──────────────┐                     │              │
-│ 8_name_noise │ 去除剂型噪声词      │              │
-└──────┬───────┘                     │              │
-       │                             │              │
-       ▼                             │              │
-┌──────────────┐                     │              │
-│ 9_group_merge│ 聚合写入标准表      │              │
+│ 8_group_merge│ 聚合写入标准表      │              │
 └──────┬───────┘                     │              │
        │                             │              │
        ▼                             ▼              │
@@ -45,7 +40,7 @@
        │                                            │
        ▼                                            │
 ┌──────────────┐                                    │
-│ 10_cn_match  │ ◄── API 匹配正式通用名             │
+│ 9_cn_match  │ ◄── API 匹配正式通用名             │
 └──────────────┘
 ```
 
@@ -54,11 +49,11 @@
 | 表名 | 职责 | 写入 Worker |
 |------|------|-------------|
 | `trials_drug_name` | 原始药品名称汇总，按 `(name, third_party_id, source)` 唯一 | 1_cde、2_cde_trial |
-| `trials_drug` | 标准药品表，按 `(name, clean_name)` 唯一，含 aliases | 9_group_merge |
+| `trials_drug` | 标准药品表，按 `(name, clean_name)` 唯一，含 aliases | 8_group_merge |
 
 ### 1.2 main.py 编排逻辑
 
-[main.py](file:///d:/projects/trials/trials-spider/apps/drug/main.py) 采用 `run_standard_pipeline` 统一调度，按 `_WORKER_CLASSES` 列表顺序依次执行 10 个 Worker。每个 Worker 通过 `config.ini` 的 `enabled` 字段控制是否执行。
+[main.py](file:///d:/projects/trials/trials-spider/apps/drug/main.py) 采用 `run_standard_pipeline` 统一调度，按 `_WORKER_CLASSES` 列表顺序依次执行 9 个 Worker。每个 Worker 通过 `config.ini` 的 `enabled` 字段控制是否执行。
 
 ```python
 _WORKER_CLASSES = [
@@ -69,9 +64,8 @@ _WORKER_CLASSES = [
     CnPureCleansingWorker,   # 5. 纯中文清洗
     EngPureCleansingWorker,  # 6. 纯英文清洗
     NoneLangCleansingWorker, # 7. 无语言信息清洗
-    NameNoiseWorker,         # 8. 名称去噪声
-    GroupMergeWorker,        # 9. 分组聚合标准表
-    CnMatchWorker,           # 10. 中文 API 匹配
+    GroupMergeWorker,        # 8. 分组聚合标准表
+    CnMatchWorker,           # 9. 中文 API 匹配
 ]
 ```
 
@@ -120,20 +114,14 @@ _WORKER_CLASSES = [
 - **数据流向**：`trials-spider-drug.db`（同库读写）
 - **清洗模式**：ORM 实体修改（`setattr`），依赖 `session_scope` 自动提交
 
-#### Worker 8：NameNoiseWorker（药品名称去噪声）
-
-- **职责**：按配置的 `noise_keywords` 从 `clean_name` 移除剂型/规格噪声词
-- **流程**：与 Worker 4~7 类似，额外校验 `noise_keywords` 非空
-- **特殊逻辑**：噪声词按长度降序替换，避免短词先删导致长词残留；删除后为空则回退原始文本
-
-#### Worker 9：GroupMergeWorker（分组聚合标准表）
+#### Worker 8：GroupMergeWorker（分组聚合标准表）
 
 - **职责**：按 `clean_name` 分组聚合，写入 `trials_drug`，并回写 `aliases`
 - **流程**：加载配置 → 拉取所有候选记录 → 内存分组 → 逐组 upsert → 汇总
 - **数据流向**：`trials_drug_name` → `trials_drug`
 - **单线程**：无 `thread_count` 配置，全量内存分组后逐条写入
 
-#### Worker 10：CnMatchWorker（药品中文匹配）
+#### Worker 9：CnMatchWorker（药品中文匹配）
 
 - **职责**：通过第三方大模型 API 匹配正式药品通用名
 - **流程**：加载配置 → 预加载标准药品索引 → 创建 API 客户端 → 统计候选数 → 划分区间 → 多线程处理 → 汇总
@@ -144,11 +132,10 @@ _WORKER_CLASSES = [
 
 | 模块 | 公共函数 | 功能说明 | 当前状态 |
 |------|---------|---------|---------|
-| `name_cn_eng_mixed.py` | `clean_cn_eng_mixed_name` | 中英混合名称清洗 | ⚠️ TODO 占位，仅 strip |
-| `name_cn_pure.py` | `clean_cn_pure_name` | 纯中文名称清洗 | ⚠️ TODO 占位，仅 strip |
-| `name_eng_pure.py` | `clean_eng_pure_name` | 纯英文名称清洗 | ⚠️ TODO 占位，仅 strip |
-| `name_none_lang.py` | `clean_none_lang_name` | 无语言信息名称清洗 | ⚠️ TODO 占位，仅 strip |
-| `name_noise.py` | `remove_drug_name_noise` | 噪声词去除（按长度降序替换） | ✅ 已实现 |
+| `name_cn_eng_mixed.py` | `clean_cn_eng_mixed_name` | 中英混合名称清洗 | ✅ 已实现 |
+| `name_cn_pure.py` | `clean_cn_pure_name` | 纯中文名称清洗 | ✅ 已实现 |
+| `name_eng_pure.py` | `clean_eng_pure_name` | 纯英文名称清洗 | ✅ 已实现 |
+| `name_none_lang.py` | `clean_none_lang_name` | 无语言信息名称清洗 | ✅ 已实现 |
 | `cn_match.py` | `create_cn_match_api_client` / `call_drug_cn_match_api` / `build_standard_index_for_cn_match` / `apply_drug_cn_match_result` | API 客户端创建、调用、索引构建、结果回写 | ✅ 已实现 |
 
 ---
@@ -157,24 +144,24 @@ _WORKER_CLASSES = [
 
 ### 2.1 规范合规性检查总表
 
-| 检查项 | Worker 1 | Worker 2 | Worker 3 | Worker 4~7 | Worker 8 | Worker 9 | Worker 10 |
-|--------|----------|----------|----------|------------|----------|----------|-----------|
-| 继承 BaseWorker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Config dataclass | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 禁止 `def run()` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 禁止 `task.py` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 禁止 `_Holder` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 禁止独立 `_load_xxx_config` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 禁止 `apps/*/database/` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `with self.step()` 编排 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `split_task_ranges` + `run_thread_pool` + `@staticmethod` | ✅ | ✅ | ✅ | ✅ | ✅ | N/A | ✅ |
-| 批量写入分批提交+逐条回退 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| `if`/`for`/函数调用单行中文注释 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| 私有函数 `_` 前缀 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 公共函数无 `_` 前缀 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 函数排序：自底向上 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| 公共函数在文件最底部 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| docstring 完整 | 部分 | 部分 | ✅ | ❌ | 部分 | 部分 | 部分 |
+| 检查项 | Worker 1 | Worker 2 | Worker 3 | Worker 4~7 | Worker 8 | Worker 9 |
+|--------|----------|----------|----------|------------|----------|----------|
+| 继承 BaseWorker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Config dataclass | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 禁止 `def run()` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 禁止 `task.py` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 禁止 `_Holder` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 禁止独立 `_load_xxx_config` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 禁止 `apps/*/database/` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `with self.step()` 编排 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `split_task_ranges` + `run_thread_pool` + `@staticmethod` | ✅ | ✅ | ✅ | ✅ | N/A | ✅ |
+| 批量写入分批提交+逐条回退 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| `if`/`for`/函数调用单行中文注释 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 私有函数 `_` 前缀 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 公共函数无 `_` 前缀 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 函数排序：自底向上 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 公共函数在文件最底部 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| docstring 完整 | 部分 | 部分 | ✅ | ❌ | 部分 | 部分 |
 
 ### 2.2 缺陷与问题详细分析
 
@@ -359,9 +346,9 @@ return repo.update_match_result(
 
 **修改建议**：区分 `is_manual` 和匹配状态，可新增 `match_status` 字段或使用不同的 `is_manual` 值表示"自动匹配确认"。
 
-##### 问题 10：Worker 9（GroupMergeWorker）单线程全量内存处理
+##### 问题 10：Worker 8（GroupMergeWorker）单线程全量内存处理
 
-[9_group_merge/run.py:62](file:///d:/projects/trials/trials-spider/apps/drug/workers/9_group_merge/run.py#L62) 中，`fetch_all_candidates()` 一次性加载所有候选记录到内存，然后在 Python 中分组聚合。当数据量增大时存在内存和性能风险。
+[8_group_merge/run.py:62](file:///d:/projects/trials/trials-spider/apps/drug/workers/8_group_merge/run.py#L62) 中，`fetch_all_candidates()` 一次性加载所有候选记录到内存，然后在 Python 中分组聚合。当数据量增大时存在内存和性能风险。
 
 **修改建议**：考虑使用 SQL `GROUP BY` 在数据库层面完成分组，减少内存占用和 Python 端计算量。
 
@@ -472,7 +459,7 @@ for i, row in enumerate(entities):
 
 **预期收益**：避免大批量回滚，降低内存占用（已提交的实体可被 GC 回收）。
 
-#### 🟡 中优先级：Worker 9 的 SQL 分组替代内存分组
+#### 🟡 中优先级：Worker 8 的 SQL 分组替代内存分组
 
 **现状**：`fetch_all_candidates()` 全量加载到 Python 内存，用 `defaultdict` 分组。
 
@@ -537,7 +524,7 @@ def _is_valid_drug_name(raw: str) -> bool:
 
 #### 🔴 高优先级：补充 `if`/`for`/函数调用单行中文注释
 
-**影响范围**：10 个 Worker 的 `run.py` 文件。
+**影响范围**：9 个 Worker 的 `run.py` 文件。
 
 **关键注释位置**：
 
@@ -547,9 +534,8 @@ def _is_valid_drug_name(raw: str) -> bool:
 | 2_cde_trial | `_process_range` 的 for 循环、join 查询、upsert 调用 |
 | 3_normalize | `_process_range` 的 for 循环、normalize/classify 调用 |
 | 4~7 | `_process_range` 的 for 循环、`_clean_one_entity` 调用 |
-| 8_name_noise | `_process_range` 的 for 循环、`_denoise_one_entity` 调用 |
-| 9_group_merge | 分组循环、upsert 调用 |
-| 10_cn_match | 本地索引命中判断、API 调用、回写逻辑 |
+| 8_group_merge | 分组循环、upsert 调用 |
+| 9_cn_match | 本地索引命中判断、API 调用、回写逻辑 |
 
 #### 🟡 中优先级：调整函数排序为自底向上
 
@@ -599,14 +585,14 @@ _clean_one_entity → _process_range → _run_thread_fetch → _execute_steps �
 
 ### 3.5 架构改进建议
 
-#### 🟢 低优先级：Worker 9 引入多线程
+#### 🟢 低优先级：Worker 8 引入多线程
 
 当前 `GroupMergeWorker` 为单线程处理。当数据量增大时，可考虑：
 
 1. **阶段一**（当前）：SQL 分组 + 单线程 upsert（简单可靠）
 2. **阶段二**（数据量 > 10 万组）：按 `clean_name` 首字母分片，多线程 upsert
 
-#### 🟢 低优先级：Worker 10 的 API 调用增加限流与重试
+#### 🟢 低优先级：Worker 9 的 API 调用增加限流与重试
 
 当前 `call_drug_cn_match_api` 无限流和重试机制。建议：
 
@@ -635,10 +621,10 @@ Worker 4~7 的代码结构几乎完全相同（仅 `_CATEGORY`、清洗函数、
 | 🟡 中 | 补充 `load_config()` docstring | 代码规范性 | 小 |
 | 🟡 中 | 补充四个 TODO 清洗模块 | 业务完整性 | 大 |
 | 🟡 中 | 修复 `is_manual` 语义问题 | 数据准确性 | 中 |
-| 🟡 中 | Worker 9 SQL 分组替代内存分组 | 内存优化 | 小 |
+| 🟡 中 | Worker 8 SQL 分组替代内存分组 | 内存优化 | 小 |
 | 🟡 中 | `init_db` 重复调用优化 | 减少不必要开销 | 小 |
 | 🟢 低 | Worker 子目录 `__init__.py` 导出 | 规范性 | 小 |
 | 🟢 低 | Worker 子目录 `main.py` 入口 | 便利性 | 小 |
 | 🟢 低 | OFFSET 分页改为 keyset 分页 | 大表性能 | 小 |
 | 🟢 低 | API 调用限流与重试 | 稳定性 | 小 |
-| 🟢 低 | Worker 9 多线程化 | 大数据量性能 | 中 |
+| 🟢 低 | Worker 8 多线程化 | 大数据量性能 | 中 |

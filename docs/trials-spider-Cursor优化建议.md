@@ -33,7 +33,7 @@
 | 问题 | 说明 |
 |------|------|
 | **`database` 拼写错误** | 全项目 180+ 处引用，已成事实标准；新成员易困惑，长期可考虑别名迁移 |
-| **清洗 Worker 高度重复** | company / drug / institution / investigator / ethic 各有几乎相同的 `cn_pure`、`eng_pure`、`none_lang`、`cn_eng_mixed`、`name_noise`、`group_merge` 等 Worker 链，维护成本高 |
+| **清洗 Worker 高度重复** | company / institution / investigator / ethic 等仍有相近的 `cn_pure`、`eng_pure`、`none_lang`、`cn_eng_mixed`、`name_noise`、`group_merge` 等 Worker 链；drug 已移除 `name_noise`，维护时需按应用区分 |
 | **部分清洗逻辑未实现** | 如 `drug/utils/name_cn_pure.py`、`ethic/utils/name_eng_pure.py` 等仍为 TODO 占位 |
 | **同步仅 INSERT、不 UPDATE** | `sync_one_table` 按 `sync_guid` 去重后只插入新行，源数据变更不会回写 MySQL |
 | **Python 版本与风格不统一** | Spider 要求 `>=3.9`，Ruff line-length=120；Web API 目标 py312、line-length=200 |

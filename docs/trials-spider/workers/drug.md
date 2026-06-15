@@ -2,7 +2,7 @@
 
 ## 概述
 
-`apps/drug/workers` 目录包含 10 个 worker 模块，负责从 **CDE（国家药品监督管理局药品审评中心）** 和 **CDE 临床试验** 数据源采集药品名称，并经过规范化、分类清洗、去噪声、分组合并和中文匹配等步骤，最终生成标准药品表。各 worker 由 `main.py` 统一调度执行。
+`apps/drug/workers` 目录包含 9 个 worker 模块，负责从 **CDE（国家药品监督管理局药品审评中心）** 和 **CDE 临床试验** 数据源采集药品名称，并经过规范化、分类清洗、分组合并和中文匹配等步骤，最终生成标准药品表。各 worker 由 `main.py` 统一调度执行。
 
 ---
 
@@ -16,9 +16,8 @@
 5. cn_pure_cleansing  →  纯中文名称清洗
 6. eng_pure_cleansing →  纯英文名称清洗
 7. none_lang_cleansing →  无语言分类名称清洗
-8. name_noise         →  名称噪声处理
-9. group_merge        →  分组合并
-10. cn_match          →  中文药品匹配
+8. group_merge        →  分组合并
+9. cn_match           →  中文药品匹配
 ```
 
 ---
@@ -205,29 +204,7 @@
 
 ---
 
-### 8. name_noise - 名称噪声处理
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 对 trials_drug_name 中 is_manual=0 的记录，按配置的 noise_keywords 从 clean_name 移除共有噪声词 |
-| **执行方式** | 多线程（默认 8 线程） |
-| **输出** | 更新 `trials_drug_name` 表的 clean_name 和 category 字段 |
-| **核心逻辑** | 调用 `remove_drug_name_noise` 按噪声词列表去噪，去噪后重新 classify_name 刷新 category |
-| **配置要求** | `noise_keywords` 必须在 config.ini 中配置（支持换行、逗号、竖线、分号分隔），为空则终止执行 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置和初始化 | 读取 name_noise 配置，校验 noise_keywords 非空 |
-| 2 | 获取 is_manual=0 的记录总数 | 查询非手动录入记录数 |
-| 3 | 划分任务范围 | 根据线程数切分序号区间 |
-| 4 | 多线程按任务范围处理 | 各线程加载 ORM 实体，调用 `remove_drug_name_noise` 去噪，有变更则更新 clean_name 和 category |
-| 5 | 汇总结果 | 输出 total / inserted / skipped / error |
-
----
-
-### 9. group_merge - 分组合并
+### 8. group_merge - 分组合并
 
 | 属性 | 说明 |
 |------|------|
@@ -248,7 +225,7 @@
 
 ---
 
-### 10. cn_match - 中文药品匹配
+### 9. cn_match - 中文药品匹配
 
 | 属性 | 说明 |
 |------|------|
@@ -328,13 +305,13 @@ trials_drug_name (药品名称汇总表)
 ```
 cde → cde_trial → normalize_name → cn_eng_mixed_cleansing
 → cn_pure_cleansing → eng_pure_cleansing → none_lang_cleansing
-→ name_noise → group_merge → cn_match
+→ group_merge → cn_match
 ```
 
 ### 仅清洗流程（数据源已采集）
 ```
 normalize_name → cn_eng_mixed_cleansing → cn_pure_cleansing
-→ eng_pure_cleansing → none_lang_cleansing → name_noise
+→ eng_pure_cleansing → none_lang_cleansing
 → group_merge → cn_match
 ```
 
@@ -358,7 +335,7 @@ python main.py
 cd apps/drug
 python -m workers.1_cde
 python -m workers.3_normalize_name
-python -m workers.10_cn_match
+python -m workers.9_cn_match
 ```
 
 ---
@@ -367,8 +344,7 @@ python -m workers.10_cn_match
 
 1. **多源采集**：CDE 审评（11 张源表）和 CDE 临床试验（4 个名称字段）两个数据源分别采集，覆盖受理、审评、公示、上市等全流程
 2. **分类清洗管线**：按语言分类（cn_pure / eng_pure / cn_eng_mixed / none_lang）分别调用对应清洗函数，确保各类型名称得到针对性处理
-3. **噪声词可配置**：name_noise 的噪声词列表通过 config.ini 配置，支持换行、逗号、竖线、分号等多种分隔符
-4. **标准药品聚合**：group_merge 按 clean_name 分组，将同组原始 name 去重合并为 aliases JSON，形成标准药品表
-5. **双重匹配策略**：cn_match 先查标准药品索引精确匹配（零延迟），未命中再调第三方 LLM API 匹配
-6. **批量处理机制**：所有数据库操作均采用批量提交策略，多线程并发处理，减少 IO 开销
-7. **手动记录保护**：is_manual=1 的记录在清洗和匹配流程中均被跳过，保护人工维护数据
+3. **标准药品聚合**：group_merge 按 clean_name 分组，将同组原始 name 去重合并为 aliases JSON，形成标准药品表
+4. **双重匹配策略**：cn_match 先查标准药品索引精确匹配（零延迟），未命中再调第三方 LLM API 匹配
+5. **批量处理机制**：所有数据库操作均采用批量提交策略，多线程并发处理，减少 IO 开销
+6. **手动记录保护**：is_manual=1 的记录在清洗和匹配流程中均被跳过，保护人工维护数据
