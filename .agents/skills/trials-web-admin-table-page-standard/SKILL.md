@@ -1,6 +1,6 @@
 ---
 name: trials-web-admin-table-page-standard
-description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 list/basic 与 system/config：单表页用 ele-card 包表 + ele-alert；左右分栏（ele-split-panel 的 #body）内不再嵌 ele-card、提示按需。筛选 *-search.vue（config-search：inline、无 el-row/el-col）、openModal、ele-pro-table 边框/toolbar/列宽与 tooltip；含多选列时用 rowClickChecked 支持点击行勾选。 适用于 `trials-web-admin/` 目录。
+description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 list/basic 与 system/config：单表页用 ele-card 包表 + ele-alert；左右分栏（ele-split-panel 的 #body）内不再嵌 ele-card、提示按需。筛选 *-search.vue（config-search：inline、无 el-row/el-col）、openModal、ele-pro-table 边框/toolbar/列宽与 tooltip；含多选列时用 rowClickChecked 支持点击行勾选。批量写库放 #toolbar、单行处置放 #action；行操作 ≤3 个时平铺不用「更多」。 适用于 `trials-web-admin/` 目录。
 ---
 
 # 表格页面开发规范
@@ -131,19 +131,45 @@ description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 li
 
 ## `ele-pro-table` 与列配置（`columns`）
 
+### 工具栏与行操作的职责划分
+
+**写库 / 批量类动作放 `#toolbar`，单行动作放 `#action`**，避免同一语义在工具栏与行内重复出现。
+
+| 位置 | 适用动作 | 示例 |
+|------|----------|------|
+| **`#toolbar`** | 勾选批量、按条件全量、按业务键一次影响多条 | 批量处理、按阈值处理、来源映射（需勾选 1 条作依据） |
+| **`#action`** | 仅作用于**当前行**的处置或辅助 | 处理（单条 ID）、查看、搜索、链接 |
+
+- **批量工具栏**依赖 `v-model:selections` 时，须在 **`ele-alert`** 中展示已选条数，并提供清空勾选；按「单条依据 + 多条影响」设计的按钮（如来源映射）应明确校验勾选数量（通常 **恰好 1 条**）。
+- **行内「处理」**与**工具栏「批量处理」**语义须区分：前者只提交当前行 ID，后者提交勾选 ID 列表或全量条件，不可混在同一入口。
+
+参考：**`src/views/trials-institution/institution-similarity/index.vue`**（工具栏三条批量动作 + 行内单条处理）。
+
 ### 工具栏按钮规范（`#toolbar`）
 
-- **表格工具栏按钮必须带图标**（如新增/复制/合并/导出等），避免纯文字按钮识别度不足。
-- **使用 `type` 区分主次与风险级别**：主动作优先 `primary`，次动作使用 `default` / `info`，风险或不可逆动作用 `warning` / `danger`。
+- **表格工具栏按钮必须带图标**（如新增/复制/合并/导出/批量处理等），避免纯文字按钮识别度不足。
+- **使用 `type` 区分主次与风险级别**：主动作优先 `primary`，次动作使用 `default` / `info` / `success`，风险或不可逆动作用 `warning` / `danger`。
 - 同一工具栏内按钮语义需一致：图标、文案、颜色三者共同表达动作意图，避免全部使用同色主按钮。
+- **多条处置类按钮集中在此**；不要为「少点一次」把批量逻辑塞进行操作列。
 
 ### 行操作列规范（`#action`）
 
 - 行操作列统一使用 **`action` 插槽名**，列配置使用 `columnKey: 'action'`、`slot: 'action'`，与 `system/config/index.vue` 一致。
 - 行操作统一使用 **`<btn-items divider type="link" :items="...">`** 渲染，不直接在模板堆叠多个 `el-button`。
 - 行操作按钮（含下拉项）**都必须带图标**，保持可识别性。
-- 行操作**最多直出 3 个按钮**；超过 3 个时，其余操作归入 `preset: 'more'` 的下拉菜单（`dropdownItems`）。
-- 操作列宽度应与按钮数量匹配：3 个直出按钮通常建议 `200~240`，避免拥挤或留白过大。
+- **只放单行语义**：当前行的处理、查看、外链搜索、登记链接等；**批量 / 全量 / 按来源名清多条**一律不上行操作列。
+
+#### 直出 vs「更多」
+
+- **直出按钮总数 ≤ 3 且无需隐藏次要项时**：**全部平铺展示，不使用 `preset: 'more'`**（如相似度列表：**处理 + 搜索 + 链接**）。
+- **直出超过 3 个，或主栏只需 1~2 个高频动作、其余为辅助项时**：主栏保留高频动作，其余归入 **`preset: 'more'`** 的 `dropdownItems`（如原始名称列表：**查看 + 匹配** + **更多**{搜索、重置、链接}）。
+- 条件性动作（如无第三方 ID 时不应点链接）：仍可在行内保留按钮，点击时由 handler 提示；**不必**为此单独做「更多」下拉，除非直出总数因此超过 3 个。
+
+#### 列宽
+
+- 操作列宽度与直出按钮数匹配：**3 个直出**通常 `width: 200` 左右；**2 个直出 + 更多**可参考 `220`；仅 **1 个直出 + 更多** 可 `140~180`。
+
+参考：**`institution-similarity/index.vue`**（≤3 平铺）、**`institution-name/index.vue`**（主栏 + 更多）。
 
 ### 1. 溢出提示
 
@@ -179,5 +205,6 @@ description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 li
 - [ ] 带表单的行操作弹窗：`components/` 独立组件 + `openModal` / `ele-modal`，列表页不堆大段弹窗模板
 - [ ] 列宽与 `show-overflow-tooltip` 符合上文
 - [ ] 表格带 **多选列**（`type: 'selection'` + `v-model:selections` 等）时，**`ele-pro-table`** 已设 **`:rowClickChecked="true"`**；且未与 **仅用于点行勾选** 的 **`@row-click`** 重复
-- [ ] 表格 `#toolbar` 按钮均带图标，且通过 `type` 区分主次（主动作 `primary`，次动作 `default/info`，风险动作 `warning/danger`）
-- [ ] 行操作列使用 `#action` + `btn-items`；直出不超过 3 个，超出项归入 `more` 下拉，且操作项均带图标
+- [ ] **批量 / 全量 / 多条写库** 在 `#toolbar`；**单行处置与辅助** 在 `#action`，二者不重复同一批量语义
+- [ ] 表格 `#toolbar` 按钮均带图标，且通过 `type` 区分主次（主动作 `primary`，次动作 `default/info/success`，风险动作 `warning/danger`）
+- [ ] 行操作列使用 `#action` + `btn-items`；**≤3 个且无需折叠时全部直出、不用「更多」**；超过 3 个或主栏仅保留高频项时，其余归入 `more` 下拉；操作项均带图标
