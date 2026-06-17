@@ -246,7 +246,7 @@ PAGE_UI: dict[str, dict[str, str]] = {
             "标准机构名称列点击打开重置弹窗；清洗名列点击打开别名弹窗。默认每页 20 条。"
         ),
     },
-    "trials_institution_name": _name_mapping("机构"),
+    "trials_institution_project": _name_mapping("机构"),
     "trials_institution_similarity": _similarity("机构"),
     "trials_investigator": {
         "remark": _remark_multiselect(

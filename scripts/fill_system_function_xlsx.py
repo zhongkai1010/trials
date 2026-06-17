@@ -83,7 +83,7 @@ PAGE_OVERRIDES: dict[str, str] = {
     "sys_task": "定时任务",
     "user_query_preset": "我的资料",
     "trials_institution": "试验机构",
-    "trials_institution_name": "机构项目",
+    "trials_institution_project": "机构项目",
     "trials_institution_similarity": "机构相似度",
     "trials_investigator": "试验研究者",
     "trials_investigator_name": "研究者项目",
@@ -104,7 +104,7 @@ SKIP_TABLES = {"sys_user_role", "sys_role_menu", "sys_captcha"}
 
 TABLE_ORDER = [
     "trials_institution",
-    "trials_institution_name",
+    "trials_institution_project",
     "trials_institution_similarity",
     "trials_investigator",
     "trials_investigator_name",

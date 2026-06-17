@@ -73,7 +73,7 @@ TABLE_DISPLAY_CN: dict[str, str] = {
     "region_dmfw_mca": "民政部地名服务",
     "region_standard_flat": "标准扁平区划",
     "region_xzqh_mca": "民政部行政区划",
-    "trials_institution_name": "试验机构名称",
+    "trials_institution_project": "试验机构名称",
     "trials_institution_similarity": "试验机构相似度",
     "trials_investigator_name": "研究者名称",
     "trials_standard_institution": "标准机构",

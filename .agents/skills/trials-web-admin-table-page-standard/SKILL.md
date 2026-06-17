@@ -1,6 +1,6 @@
 ---
 name: trials-web-admin-table-page-standard
-description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 list/basic 与 system/config：单表页用 ele-card 包表 + ele-alert；左右分栏（ele-split-panel 的 #body）内不再嵌 ele-card、提示按需。筛选 *-search.vue（config-search：inline、无 el-row/el-col）、openModal、ele-pro-table 边框/toolbar/列宽与 tooltip；含多选列时用 rowClickChecked 支持点击行勾选。批量写库放 #toolbar、单行处置放 #action；行操作 ≤3 个时平铺不用「更多」。 适用于 `trials-web-admin/` 目录。
+description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 list/basic 与 system/config：单表页用 ele-card 包表 + ele-alert；左右分栏（ele-split-panel 的 #body）内不再嵌 ele-card、提示按需。筛选 *-search.vue（SearchConditionPanel、关键字优先）、openModal、ele-pro-table 边框/toolbar/统一列宽与 tooltip、操作列固定右侧；含多选列时用 rowClickChecked 支持点击行勾选。批量写库放 #toolbar、单行处置放 #action；行操作 ≤3 个时平铺不用「更多」。 适用于 `trials-web-admin/` 目录。
 ---
 
 # 表格页面开发规范
@@ -100,6 +100,30 @@ description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 li
 4. **对外协议**：搜索组件统一 `emit('search', where)` 把查询参数交给父页；可重置后再次 `search`。
 5. 父页：`<xxx-search @search="handleSearch" />`（分页页按需 `reload(where, 1)`）。
 
+### 关键字筛选（默认首位）
+
+当列表查询接口存在关键字（`keyword`）参数时，搜索面板的**第一个字段必须为关键字输入框**，作为默认筛选条件：
+
+- **字段声明**：在 `searchFieldSchema` 数组中**首位**放置 `keyword` 字段，`type: 'input'`，`placeholder` 推荐为 `"请输入关键字"`。
+- **语义**：关键字通常为模糊匹配，后端可匹配名称、编码、备注等核心文本字段，前端不关心具体匹配逻辑。
+- **交互**：关键字支持回车触发搜索，无需额外配置。
+- **示例**：
+
+```ts
+const searchFieldSchema: SearchFieldSchemaItem[] = [
+  {
+    key: 'keyword',
+    label: '关键字',
+    type: 'input',
+    placeholder: '请输入关键字',
+    order: 1
+  },
+  // ... 其他筛选字段
+];
+```
+
+- **例外**：若接口无 `keyword` 参数，或业务明确要求按其他字段（如 ID、编码）作为默认筛选，则第一个字段对应业务需求，不必强行加关键字。
+
 ### `SearchConditionPanel` 使用规范（与 `institution-search.vue` 对齐）
 
 - **组件接入**：在 `*-search.vue` 中直接渲染 `<search-condition-panel />`，并通过 `@search` 向外透传。
@@ -122,6 +146,189 @@ description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 li
 2. **列表页 `index.vue` 保持骨架为主**：不在主模板里堆整段 `el-dialog` / 大块表单；弹窗组件内使用 **`ele-modal`**（`form`、`useModal`、`v-bind="modalProps"`），与 **`dict-data-edit.vue` / `user-edit.vue`** 同套路。
 3. **父页打开方式**：使用 **`useModal` + `openModal`**，`asyncComponent` 懒加载弹窗组件，`componentProps` 传入行数据、**`onDone`** 回调里刷新列表（如 `reload()`）。避免用 **`ElMessageBox.prompt`** 承载复杂编辑（字段少、仅一行确认仍可用 `ElMessageBox.confirm` 等按需保留）。
 4. **弹窗尺寸**：业务表单优先 **`ele-modal` 的 `:width`** 给到足够宽度；表单项字号、**`textarea` 行数 / `autosize`** 等在弹窗组件内单独调，不与列表页混写。
+
+## `<script setup>` 代码组织（`#region` 分块）
+
+Vue 3 组合式 API 下，列表页 `index.vue` 的 `<script setup>` 会包含大量逻辑（变量、列配置、数据源、弹窗控制、事件处理、辅助函数等）。**必须使用 `// #region` / `// #endregion` 将代码分区**，按职责集中放置，避免散乱。
+
+### 分区顺序（自上而下）
+
+按以下顺序组织代码，每个区域用 `#region` 包裹：
+
+```
+1. 类型定义
+2. 组合式 API 与外部依赖
+3. 响应式变量（表格、勾选、加载状态）
+4. 列配置
+5. 弹窗控制变量
+6. 数据源与加载
+7. 弹窗打开/关闭
+8. 行操作
+9. 批量操作
+10. 辅助函数
+```
+
+### 分区示例
+
+```ts
+<script lang="ts" setup>
+  // #region 类型定义
+  import type { EleProTable } from 'ele-admin-plus';
+  import type { TrialInstitutionRead } from '@/api/.../model';
+
+  type InstitutionRow = TrialInstitutionRead;
+  // #endregion
+
+  // #region 组合式 API 与外部依赖
+  import { ref } from 'vue';
+  import { ElMessageBox } from 'element-plus';
+  import { EleMessage } from 'ele-admin-plus';
+  // ... 图标导入、组件导入、API 导入
+  // #endregion
+
+  // #region 响应式变量
+  const tableRef = ref<InstanceType<typeof EleProTable> | null>(null);
+  const selections = ref<InstitutionRow[]>([]);
+  const matchAllLoading = ref(false);
+  const batchMatchLoading = ref(false);
+  // #endregion
+
+  // #region 列配置
+  const columns = ref<Columns>([...]);
+  // #endregion
+
+  // #region 弹窗控制变量
+  const createDialogVisible = ref(false);
+  const mergeDialogVisible = ref(false);
+  const exportDialogVisible = ref(false);
+  const importDialogVisible = ref(false);
+  const resetDialogVisible = ref(false);
+  const resetDialogRow = ref<InstitutionRow | null>(null);
+  const addressDialogVisible = ref(false);
+  const currentAddressRow = ref<InstitutionRow | null>(null);
+  const searchPanelKey = ref(0);
+  // #endregion
+
+  // #region 辅助函数
+  const cleanAliasToken = (value: string): string => { ... };
+  const parseAliasJsonArray = (text: string): string[] | null => { ... };
+  const formatAliasLines = (raw?: string | string[] | null): string[] => { ... };
+  // #endregion
+
+  // #region 数据源与加载
+  const datasource: DatasourceFunction = ({ pages, where, orders }) => { ... };
+  const reload = (where?, page?) => { ... };
+  const resetFiltersAndReload = () => { ... };
+  // #endregion
+
+  // #region 弹窗打开/关闭
+  const openCreateDialog = () => { ... };
+  const openExportDialog = () => { ... };
+  const openImportDialog = () => { ... };
+  const openResetDialog = (row: InstitutionRow) => { ... };
+  const openAddressDialog = (row: InstitutionRow) => { ... };
+  // #endregion
+
+  // #region 行操作
+  const handleNameClick = (row: InstitutionRow) => { ... };
+  const handleSearchByName = (row: InstitutionRow) => { ... };
+  const getActionItems = (row: InstitutionRow): ButtonItem[] => { ... };
+  const handleDeleteRow = async (row: InstitutionRow) => { ... };
+  // #endregion
+
+  // #region 批量操作
+  const handleMergeRows = () => { ... };
+  const handleMatchAll = async () => { ... };
+  const handleBatchMatch = async () => { ... };
+  const copySelectedNames = async () => { ... };
+  const handleBatchDelete = async () => { ... };
+  const clearSelections = () => { ... };
+  // #endregion
+</script>
+```
+
+### 分区原则
+
+| 区域 | 包含内容 | 说明 |
+|------|----------|------|
+| **类型定义** | `type`、`interface` 别名 | 仅本页使用的类型别名，放在最前 |
+| **组合式 API 与外部依赖** | `import` 语句 | Vue、Element Plus、ele-admin-plus、图标、组件、API 函数 |
+| **响应式变量** | 表格、勾选、搜索、加载等 `ref` | 不含弹窗控制变量 |
+| **列配置** | `columns` 定义 | 表格列数组，含 `fixed`、`width`、`slot` 等 |
+| **弹窗控制变量** | 各弹窗的 `visible` + 行数据 `ref` | 集中管理，便于查找 |
+| **辅助函数** | 纯函数、格式化、解析等 | 无副作用，被其他区域调用 |
+| **数据源与加载** | `datasource`、`reload`、`resetFiltersAndReload` | 表格数据获取与刷新 |
+| **弹窗打开/关闭** | `openXxxDialog`、`closeXxx` | 弹窗可见性控制，不含弹窗回调 |
+| **行操作** | 单行处置：删除、搜索、链接、`getActionItems` | 仅作用于当前行 |
+| **批量操作** | 多选批量：合并、匹配、删除、复制、清空勾选 | 依赖 `selections` |
+
+### 注意事项
+
+- `#region` 注释使用 `// #region 标题` 和 `// #endregion`，与 TypeScript 单行注释风格一致。
+- 区域标题用中文，简洁描述本区内容（如 `// #region 响应式变量`）。
+- 辅助函数（`_` 前缀或不带前缀的纯函数）按调用依赖自底向上排列，被调用的在前、调用者在后。
+- 弹窗的回调函数（如 `handleMergeUpdated`、`handleImportDone`）放在对应的弹窗控制区域或批量操作区域，按逻辑归属，不另开区域。
+- **新增页面时以此分区为模板，不要随意打乱顺序或合并区域**。
+
+## `<template>` 区块注释（`<!-- -->`)
+
+列表页的 `<template>` 通常包含多个功能区（搜索卡片、表格卡片、弹窗组件等），**必须用 `<!-- xxx -->` 注释标注各区块边界**，不必每行都加，以区块为单位即可。
+
+### 典型区块划分
+
+```vue
+<template>
+  <ele-page :flex-table="true" hide-footer :multi-card="false">
+    <!-- 搜索区 -->
+    <institution-search
+      :key="searchPanelKey"
+      @search="(where) => reload(where, 1)"
+    />
+
+    <!-- 表格 -->
+    <ele-card :flex-table="true" :style="{ ... }">
+      <!-- 提示区 -->
+      <ele-alert show-icon :closable="false" :style="{ marginBottom: '12px' }">
+        ...
+      </ele-alert>
+
+      <!-- 表格主体 -->
+      <ele-pro-table ...>
+        <!-- 工具栏 -->
+        <template #toolbar>...</template>
+        <!-- 列插槽 -->
+        <template #name="{ row }">...</template>
+        <template #aliases="{ row }">...</template>
+        <template #action="{ row }">...</template>
+      </ele-pro-table>
+    </ele-card>
+
+    <!-- 弹窗 -->
+    <institution-create-dialog ... />
+    <institution-merge-dialog ... />
+    ...
+  </ele-page>
+</template>
+```
+
+### 注释原则
+
+| 区块 | 注释 | 说明 |
+|------|------|------|
+| **搜索区** | `<!-- 搜索区 -->` | 搜索卡片组件，一个页面通常只有一个 |
+| **表格** | `<!-- 表格 -->` | 表格外层 `ele-card` |
+| **提示区** | `<!-- 提示区 -->` | 表格卡片内的 `ele-alert`，按需标注 |
+| **表格主体** | `<!-- 表格主体 -->` 或省略 | `ele-pro-table` 本身，结构简单时可省略 |
+| **工具栏** | `<!-- 工具栏 -->` | `#toolbar` 插槽，按钮较多时建议标注 |
+| **弹窗** | `<!-- 弹窗 -->` | 所有弹窗组件集中放置，多个弹窗可用一个注释统领 |
+
+### 注意事项
+
+- 注释使用 HTML 注释语法 `<!-- xxx -->`，与 Vue 模板一致。
+- **按区块标注，不需要每行都加**。一个功能区（搜索区、弹窗区）一个注释即可。
+- 注释写在区块**上方独立一行**，不放在行尾。
+- 弹窗组件集中放在模板末尾，统一用 `<!-- 弹窗 -->` 标注。
+- 列插槽（`#name`、`#action` 等）本身已通过插槽名自说明，可省略注释；若插槽内逻辑复杂，可按需标注。
 
 ## 表格 `ele-card` 的 `body-style`（可选）
 
@@ -158,6 +365,18 @@ description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 li
 - 行操作统一使用 **`<btn-items divider type="link" :items="...">`** 渲染，不直接在模板堆叠多个 `el-button`。
 - 行操作按钮（含下拉项）**都必须带图标**，保持可识别性。
 - **只放单行语义**：当前行的处理、查看、外链搜索、登记链接等；**批量 / 全量 / 按来源名清多条**一律不上行操作列。
+- **操作列必须固定右侧**：列配置中设置 `fixed: 'right'`，确保表格横向滚动时操作列始终可见，方便用户快速操作。
+
+```ts
+{
+  columnKey: 'action',
+  label: '操作',
+  width: 220,
+  align: 'center',
+  slot: 'action',
+  fixed: 'right'
+}
+```
 
 #### 直出 vs「更多」
 
@@ -177,8 +396,39 @@ description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 li
 
 ### 2. 列宽与顺序
 
-- 时间、状态、序号、操作等 → **固定 `width`**；长文本 → `minWidth` + 表格 tooltip。
-- 列顺序：标识 → 说明 → 状态 → 长文本 → 时间 → **操作最后**。
+- 列顺序：序号/多选 → 标识/名称 → 说明 → 状态 → 长文本 → 时间 → **操作最后**。
+- 时间、状态、序号、操作等 → **固定 `width`**；长文本（如名称、备注） → `minWidth` + 表格 tooltip。
+- 同性质列必须保持统一宽度，确保系统整体风格一致。
+
+#### 统一列宽对照表
+
+系统中相同性质的列必须使用统一的宽度，**不可在不同页面间随意调整**：
+
+| 列类型 | 推荐宽度 | 配置方式 | 说明 |
+|--------|----------|----------|------|
+| **序号** | `width: 50` | 固定 | `type: 'index'`，`align: 'center'` |
+| **多选** | `width: 50` | 固定 | `type: 'selection'`，`align: 'center'` |
+| **名称（主列）** | `minWidth: 180~200` | 自适应 | 表格主标识列，slot 渲染为链接，`sortable: 'custom'` |
+| **清洗名/简称** | `minWidth: 160` | 自适应 | 辅助名称列，按需展示 |
+| **国家** | `width: 90` | 固定 | `align: 'center'` |
+| **省份** | `width: 90` | 固定 | `align: 'center'` |
+| **城市** | `width: 90` | 固定 | `align: 'center'` |
+| **区/县** | `width: 90` | 固定 | `align: 'center'` |
+| **日期** | `width: 120` | 固定 | 如登记日期、创建日期，`align: 'center'` |
+| **时间（含时分秒）** | `width: 170` | 固定 | 如更新时间、创建时间，`align: 'center'` |
+| **状态** | `width: 100` | 固定 | `align: 'center'`，通常 slot 渲染 `el-tag` |
+| **数据来源** | `width: 100` | 固定 | `align: 'center'` |
+| **操作** | 见下方操作列宽度 | 固定 | `fixed: 'right'`，`align: 'center'` |
+| **长文本/备注** | `minWidth: 200` | 自适应 | 如别名、备注等，`showOverflowTooltip: false` |
+
+#### 补充说明
+
+- 序号列覆写 `columnKey` 为 `'index'`，避免与表格内部 key 冲突。
+- 多选列若需跨页保留勾选，设置 `reserveSelection: true`。
+- 名称主列优先使用 `slot` 渲染为 `el-link`，点击可跳转详情/重置等操作。
+- 状态列统一使用 `el-tag` + `slot`，`size="small"`，`:disable-transitions="true"`。
+- 日期/时间列统一 `align: 'center'`，保持可读性。
+- **新增页面时，优先对照上表选择宽度，不要自行定义新数值**。如确有特殊需求（如特别长的枚举值），在代码评审中说明理由。
 
 ### 3. 仅一列自适应
 
@@ -208,3 +458,8 @@ description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 li
 - [ ] **批量 / 全量 / 多条写库** 在 `#toolbar`；**单行处置与辅助** 在 `#action`，二者不重复同一批量语义
 - [ ] 表格 `#toolbar` 按钮均带图标，且通过 `type` 区分主次（主动作 `primary`，次动作 `default/info/success`，风险动作 `warning/danger`）
 - [ ] 行操作列使用 `#action` + `btn-items`；**≤3 个且无需折叠时全部直出、不用「更多」**；超过 3 个或主栏仅保留高频项时，其余归入 `more` 下拉；操作项均带图标
+- [ ] 操作列已设置 `fixed: 'right'`，确保横向滚动时始终可见
+- [ ] 同性质列宽与统一列宽对照表一致（日期 120、时间 170、国家/省/市/区 90、状态/来源 100 等），未自行定义新数值
+- [ ] 搜索接口有 `keyword` 参数时，筛选面板首位为关键字输入框（`type: 'input'`，`placeholder: '请输入关键字'`）
+- [ ] `<script setup>` 已使用 `// #region` / `// #endregion` 按 10 区分块组织代码，分区顺序与规范一致
+- [ ] `<template>` 已用 `<!-- 搜索区 -->`、`<!-- 表格 -->`、`<!-- 弹窗 -->` 等注释标注各区块边界，按区块而非逐行标注

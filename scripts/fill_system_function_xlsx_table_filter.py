@@ -27,7 +27,7 @@ SKIP_COLUMN_LABEL = {"复选框", "selection", "ID"}  # ID 可选保留，见各
 # 强制按 Vue/规范刷新（机构三页等）
 FORCE_TABLES = {
     "trials_institution",
-    "trials_institution_name",
+    "trials_institution_project",
     "trials_institution_similarity",
 }
 
@@ -46,7 +46,7 @@ MANUAL_UI: dict[str, tuple[list[str], list[str]]] = {}
 # 各页「关键字」模糊检索覆盖的字段（系统管理模块不在此列，不强制关键字）
 KEYWORD_FIELDS: dict[str, str] = {
     "trials_institution": "机构名称/清洗名/别名/地址",
-    "trials_institution_name": "机构名称/清洗名/地址",
+    "trials_institution_project": "机构名称/清洗名/地址",
     "trials_institution_similarity": "来源机构/目标机构/第三方ID",
     "trials_investigator": "研究者名称/机构名称/别名/地址",
     "trials_investigator_name": "研究者姓名/机构名称/清洗名/地址",
@@ -136,7 +136,7 @@ def _init_manual_ui() -> None:
         ],
     )
     m(
-        "trials_institution_name",
+        "trials_institution_project",
         [
             "序号",
             "第三方 ID",
