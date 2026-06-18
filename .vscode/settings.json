@@ -1,4 +1,8 @@
 {
   "python.analysis.extraPaths": ["trials-spider", "trials-web-api"],
-  "python.terminal.activateEnvironment": true
+  "python.terminal.activateEnvironment": true,
+
+  "cursorpyright.analysis.typeCheckingMode": "off",
+  "basedpyright.analysis.typeCheckingMode": "off",
+  "python.pyrefly.displayTypeErrors": "force-on"
 }

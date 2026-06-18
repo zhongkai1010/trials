@@ -1,0 +1,7 @@
+# Monorepo 根配置：声明使用 Pyrefly。
+# 各子项目在其 pyproject.toml 的 [tool.pyrefly] 中配置 search-path 等细节。
+project-includes = [
+    "trials-spider/**/*.py*",
+    "trials-web-api/**/*.py*",
+    "trials-cfdi-captcha/**/*.py*",
+]
