@@ -1,4 +1,4 @@
 {
-  "python.analysis.extraPaths": ["trials-web-api"],
+  "python.analysis.extraPaths": ["trials-spider", "trials-web-api"],
   "python.terminal.activateEnvironment": true
 }
