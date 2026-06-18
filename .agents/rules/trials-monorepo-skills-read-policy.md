@@ -6,6 +6,8 @@
 
 修改代码前，只读取与当前任务最相关的 `.agents/` 规则或技能：
 
+- 涉及 **任意 Python 子项目**（`trials-spider/`、`trials-web-api/`、`trials-cfdi-captcha/`）：
+  - 编写或修改 `.py` 时读取 `.agents/rules/trials-python-pyrefly-style.md`。
 - 涉及 `trials-spider/**`：
   - 修改 Worker 时读取 `.agents/skills/trials-spider-workers-structure/SKILL.md`。
   - 修改数据库访问时读取 `.agents/skills/trials-spider-sqlite/SKILL.md`。

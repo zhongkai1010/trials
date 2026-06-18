@@ -18,6 +18,8 @@
 
 根目录 [ruff_format.bat](ruff_format.bat) 对全部 Python 子模块依次执行 `ruff format` 与 `ruff check --fix`。
 
+根目录 [pyrefly_check.bat](pyrefly_check.bat) 依次对 trials-spider、trials-web-api、trials-cfdi-captcha 执行 Pyrefly 检查（各子项目使用自己的 `pyproject.toml` 配置，而非根 `pyrefly.toml`）。可选参数与 `trials-spider/scripts/run_pyrefly_check.py` 一致，例如 `--report scripts/reports/pyrefly.txt`、`--quiet`；多模块时报告会写入 `pyrefly-<模块名>.txt`。
+
 ---
 
 ## trials-spider — 爬虫启动脚本

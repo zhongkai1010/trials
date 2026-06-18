@@ -1,0 +1,28 @@
+{
+  "errors": [
+    {
+      "line": 6,
+      "column": 8,
+      "stop_line": 6,
+      "stop_column": 12,
+      "path": "src/main.py",
+      "code": -2,
+      "name": "untyped-import",
+      "description": "Cannot find type stubs for module `yaml`\n  Hint: install the `types-PyYAML` package",
+      "concise_description": "Cannot find type stubs for module `yaml`",
+      "severity": "warn"
+    },
+    {
+      "line": 14,
+      "column": 8,
+      "stop_line": 14,
+      "stop_column": 23,
+      "path": "src/utils/yaml.py",
+      "code": -2,
+      "name": "untyped-import",
+      "description": "Cannot find type stubs for module `yaml`\n  Hint: install the `types-PyYAML` package",
+      "concise_description": "Cannot find type stubs for module `yaml`",
+      "severity": "warn"
+    }
+  ]
+}
