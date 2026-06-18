@@ -86,7 +86,7 @@ PAGE_OVERRIDES: dict[str, str] = {
     "trials_institution_project": "机构项目",
     "trials_institution_similarity": "机构相似度",
     "trials_investigator": "试验研究者",
-    "trials_investigator_name": "研究者项目",
+    "trials_investigator_project": "研究者项目",
     "trials_ethic_committee": "伦理委员会",
     "trials_ethic_committee_approval": "伦理审批",
     "trials_company": "企业名录",

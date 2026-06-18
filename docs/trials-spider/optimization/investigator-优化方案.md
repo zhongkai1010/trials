@@ -9,7 +9,7 @@
 
 ### 1.1 项目整体架构
 
-本项目负责从多个外部数据源（CFDI、CDE、CTR）采集研究者信息，经标准化、分类、清洗、匹配等 11 个步骤，写入 `trials_investigator_name` / `trials_investigator` 表，供下游使用。
+本项目负责从多个外部数据源（CFDI、CDE、CTR）采集研究者信息，经标准化、分类、清洗、匹配等 11 个步骤，写入 `trials_investigator_project` / `trials_investigator` 表，供下游使用。
 
 **核心数据流：**
 
@@ -45,28 +45,28 @@
 
 #### 2_cde_trial — CDE 研究者同步
 
-- **职责**：将 CDE 登记平台的研究者数据同步到 `trials_investigator_name`
+- **职责**：将 CDE 登记平台的研究者数据同步到 `trials_investigator_project`
 - **流程**：加载配置 → 统计可处理记录 → 按 id 范围拆分 → 多线程按 id 窗口批量同步 → 汇总
 - **多线程**：id-range 分区 + `_READ_BATCH_SIZE=1000` 窗口读取 + `batch_upsert`
-- **数据流**：CDE 库（读）→ 主库 `trials_investigator_name`（写）
+- **数据流**：CDE 库（读）→ 主库 `trials_investigator_project`（写）
 
 #### 3_ctr — CTR 研究者同步
 
-- **职责**：将 CTR 平台的研究者数据同步到 `trials_investigator_name`
+- **职责**：将 CTR 平台的研究者数据同步到 `trials_investigator_project`
 - **流程**：与 2_cde_trial 结构几乎一致，仅源表和字段映射不同
-- **数据流**：CTR 库（读）→ 主库 `trials_investigator_name`（写）
+- **数据流**：CTR 库（读）→ 主库 `trials_investigator_project`（写）
 
 #### 4_institution_name — 机构名称规范化
 
 - **职责**：根据机构名称库回填研究者记录的 `institution_clean_name` 和行政区划字段
 - **流程**：加载配置 → 统计记录 → 按 id 范围拆分 → 多线程按 id 窗口处理 → 汇总
-- **数据流**：主库 `trials_investigator_name`（读写）+ 机构库（只读）
+- **数据流**：主库 `trials_investigator_project`（读写）+ 机构库（只读）
 
 #### 5_normalize_name — 研究者名称规范化
 
 - **职责**：对非手动记录计算 `clean_name`（繁简/全半角/噪声词）和 `category`
 - **流程**：加载配置 → 统计非手动记录 → 按 id 范围拆分 → 多线程按 id 窗口处理 → 汇总
-- **数据流**：主库 `trials_investigator_name`（读写）
+- **数据流**：主库 `trials_investigator_project`（读写）
 
 #### 6_cn_eng_mixed_cleansing — 中英混合研究者名称清洗
 
@@ -256,7 +256,7 @@ new_category = classify_name(clean_name)  # 重新计算语言分类
 
 ```python
 # ❌ 当前
-"""Classify investigator names in trials_investigator_name."""
+"""Classify investigator names in trials_investigator_project."""
 """Refresh category for investigator name rows."""
 """Load [classify] config."""
 """Run classification by id-window batches instead of OFFSET pages."""
@@ -341,7 +341,7 @@ except Exception as exc:
 
 ```python
 # 修改前
-"""Classify investigator names in trials_investigator_name."""
+"""Classify investigator names in trials_investigator_project."""
 class ClassifyWorker(BaseWorker):
     """Refresh category for investigator name rows."""
     SECTION: ClassVar[str] = "classify"

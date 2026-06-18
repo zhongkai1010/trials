@@ -254,7 +254,7 @@ PAGE_UI: dict[str, dict[str, str]] = {
             "「查看试验」可列出该研究者参与的登记项目（规划关联 CDE/ChiCTR）。"
         ),
     },
-    "trials_investigator_name": _name_mapping("研究者"),
+    "trials_investigator_project": _name_mapping("研究者"),
     "trials_ethic_committee": _master_standard("伦理委员会", merge=False),
     "trials_ethic_committee_approval": _name_mapping("伦理批件", trial_detail=False),
     "trials_company": _master_standard("企业", merge=True, match=True),

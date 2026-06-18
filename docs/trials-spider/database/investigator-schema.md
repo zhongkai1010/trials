@@ -23,16 +23,16 @@
 
 | 表名 | 用途 | 主要字段 |
 | --- | --- | --- |
-| `trials_investigator_name` | 研究者名称汇总表 | name, clean_name, institution_name, specialty_name, source |
+| `trials_investigator_project` | 研究者名称汇总表 | name, clean_name, institution_name, specialty_name, source |
 | `trials_investigator` | 标准研究者表 | name, clean_name, institution_name, degree, title |
 
 ---
 
-## 📊 trials_investigator_name 表结构
+## 📊 trials_investigator_project 表结构
 
 ### 表概述
 
-**表名**: `trials_investigator_name`
+**表名**: `trials_investigator_project`
 
 **用途**: 汇总来自多个数据源的研究者名称原始记录，包含机构关联与专业信息
 
@@ -74,16 +74,16 @@
 
 | 索引名 | 字段 | 类型 | 说明 |
 | --- | --- | --- | --- |
-| `idx_trials_investigator_name_clean_name` | clean_name | 普通索引 | 按清洗后姓名查询 |
-| `idx_trials_investigator_name_manual_clean_inst` | is_manual, clean_name, institution_clean_name | 联合索引 | 手动标记+清洗姓名+清洗机构组合查询 |
-| `idx_trials_investigator_name_institution_clean_name` | institution_clean_name | 普通索引 | 按清洗后机构名称查询 |
-| `idx_trials_investigator_name_institution_name` | institution_name | 普通索引 | 按机构名称查询 |
-| `idx_trials_investigator_name_manual_id` | is_manual, id | 联合索引 | 手动标记+ID范围扫描 |
-| `idx_trials_investigator_name_is_manual` | is_manual | 普通索引 | 按手动标记筛选 |
-| `idx_trials_investigator_name_category_manual_id` | category, is_manual, id | 联合索引 | 分类+手动标记+ID范围扫描 |
-| `idx_trials_investigator_name_category_id` | category, id | 联合索引 | 分类+ID范围扫描 |
-| `idx_trials_investigator_name_name` | name | 普通索引 | 按研究者姓名查询 |
-| `uq_trials_investigator_name_name_institution_source_third_party_id` | name, institution_name, source, third_party_id | 唯一索引 | 防止同一来源同一机构同一第三方ID重复录入 |
+| `idx_trials_investigator_project_clean_name` | clean_name | 普通索引 | 按清洗后姓名查询 |
+| `idx_trials_investigator_project_manual_clean_inst` | is_manual, clean_name, institution_clean_name | 联合索引 | 手动标记+清洗姓名+清洗机构组合查询 |
+| `idx_trials_investigator_project_institution_clean_name` | institution_clean_name | 普通索引 | 按清洗后机构名称查询 |
+| `idx_trials_investigator_project_institution_name` | institution_name | 普通索引 | 按机构名称查询 |
+| `idx_trials_investigator_project_manual_id` | is_manual, id | 联合索引 | 手动标记+ID范围扫描 |
+| `idx_trials_investigator_project_is_manual` | is_manual | 普通索引 | 按手动标记筛选 |
+| `idx_trials_investigator_project_category_manual_id` | category, is_manual, id | 联合索引 | 分类+手动标记+ID范围扫描 |
+| `idx_trials_investigator_project_category_id` | category, id | 联合索引 | 分类+ID范围扫描 |
+| `idx_trials_investigator_project_name` | name | 普通索引 | 按研究者姓名查询 |
+| `uq_trials_investigator_project_name_institution_source_third_party_id` | name, institution_name, source, third_party_id | 唯一索引 | 防止同一来源同一机构同一第三方ID重复录入 |
 
 ---
 
@@ -143,7 +143,7 @@
 
 ## 📝 字段详细说明
 
-### trials_investigator_name 关键字段
+### trials_investigator_project 关键字段
 
 - **name**: 从各数据源采集的原始研究者姓名，NOT NULL 约束确保每条记录都有姓名
 - **clean_name**: 经名称清洗 Worker 处理后的标准化姓名
@@ -167,7 +167,7 @@
 ## 🔄 数据流程
 
 ```
-数据采集 → 写入 trials_investigator_name（原始名称记录）
+数据采集 → 写入 trials_investigator_project（原始名称记录）
     ↓
 名称清洗 → 更新 clean_name、institution_clean_name、category 字段
     ↓
@@ -178,10 +178,10 @@
 
 ## ⚠️ 注意事项
 
-1. **唯一约束**: `trials_investigator_name` 通过 `name + institution_name + source + third_party_id` 四字段组合去重
+1. **唯一约束**: `trials_investigator_project` 通过 `name + institution_name + source + third_party_id` 四字段组合去重
 2. **唯一约束**: `trials_investigator` 通过 `name + institution_name` 组合去重
 3. **软删除**: 使用 `is_deleted` 字段实现软删除，不物理删除记录
 4. **同步标识**: `sync_guid` 为 UUID 格式，用于跨系统数据同步时的唯一标识
 5. **机构关联**: `institution_name` 和 `institution_clean_name` 为逻辑外键，指向机构表，但未建立物理外键约束
 6. **隐私字段**: `phone`、`email` 为敏感信息，查询和导出时需注意脱敏处理
-7. **索引丰富**: trials_investigator_name 拥有 10 个索引，是所有名称汇总表中索引最多的，因为研究者匹配涉及姓名+机构双重维度
+7. **索引丰富**: trials_investigator_project 拥有 10 个索引，是所有名称汇总表中索引最多的，因为研究者匹配涉及姓名+机构双重维度

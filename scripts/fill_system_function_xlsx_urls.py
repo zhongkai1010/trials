@@ -23,7 +23,7 @@ TABLENAME_TO_SEED_KEY: dict[str, str] = {
     "trials_institution_project": "trials_institution_project",
     "trials_institution_similarity": "trials_institution_similarity",
     "trials_investigator": "trials_investigator_list",
-    "trials_investigator_name": "trials_investigator_name",
+    "trials_investigator_project": "trials_investigator_project",
     "trials_ethic_committee": "trials_ethic_committee_list",
     "trials_ethic_committee_approval": "trials_ethic_committee_approval",
     "trials_company": "trials_company_standard",

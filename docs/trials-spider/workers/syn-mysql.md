@@ -245,7 +245,7 @@
 | 源表（SQLite） | 目标表（MySQL） |
 |----------------|----------------|
 | trials_investigator | trials_investigator |
-| trials_investigator_name | trials_investigator_name |
+| trials_investigator_project | trials_investigator_project |
 
 **run 执行步骤**：
 
@@ -254,7 +254,7 @@
 | 1 | 加载配置和初始化 | 读取 syn_investigator 配置，检查 enabled 状态和源数据库文件是否存在 |
 | 2 | 检查目标表是否存在 | 逐表检查 SQLite 源表与 MySQL 目标表的存在性，输出对比日志 |
 | 3 | 同步 trials_investigator | 统计源行总数 → 调用 `sync_one_table` 分批读取、去重、写入 |
-| 4 | 同步 trials_investigator_name | 统计源行总数 → 调用 `sync_one_table` 分批读取、去重、写入 |
+| 4 | 同步 trials_investigator_project | 统计源行总数 → 调用 `sync_one_table` 分批读取、去重、写入 |
 | 5 | 汇总结果 | 输出总待处理、插入、跳过、失败数 |
 
 ---
@@ -389,7 +389,7 @@ ChiCTR SQLite
 
 trials SQLite（机构/研究者/伦理/企业/药品共用）
     ├── trials_institution / trials_institution_name / trials_institution_similarity
-    ├── trials_investigator / trials_investigator_name
+    ├── trials_investigator / trials_investigator_project
     ├── trials_ethic_committee / trials_ethic_committee_approval
     ├── trials_company / trials_company_name
     └── trials_drug / trials_drug_name

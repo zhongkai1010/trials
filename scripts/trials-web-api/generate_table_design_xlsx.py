@@ -75,7 +75,7 @@ TABLE_DISPLAY_CN: dict[str, str] = {
     "region_xzqh_mca": "民政部行政区划",
     "trials_institution_project": "试验机构名称",
     "trials_institution_similarity": "试验机构相似度",
-    "trials_investigator_name": "研究者名称",
+    "trials_investigator_project": "研究者名称",
     "trials_standard_institution": "标准机构",
     "trials_standard_investigator": "标准研究者",
     "file_record": "文件记录",

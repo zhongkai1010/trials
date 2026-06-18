@@ -49,7 +49,7 @@ KEYWORD_FIELDS: dict[str, str] = {
     "trials_institution_project": "机构名称/清洗名/地址",
     "trials_institution_similarity": "来源机构/目标机构/第三方ID",
     "trials_investigator": "研究者名称/机构名称/别名/地址",
-    "trials_investigator_name": "研究者姓名/机构名称/清洗名/地址",
+    "trials_investigator_project": "研究者姓名/机构名称/清洗名/地址",
     "trials_ethic_committee": "委员会名称/别名/地址",
     "trials_ethic_committee_approval": "委员会名称/批件号/第三方ID",
     "trials_company": "企业名称/别名/地址",
