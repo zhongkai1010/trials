@@ -38,9 +38,9 @@
    - 判断标准：如果一个函数只被本文件内的其他函数调用，加 `_`；如果被 `import` 到其他文件使用，不加 `_`。
 
 7. 文件内函数排序规范
-   - **自底向上**：按函数调用链的**倒序**排列——被调用的底层函数放文件上方，调用其他函数的高层函数依次向下排列。
-   - **公共函数在文件最底部**：所有对外暴露的公共函数（不含 `_` 前缀）必须放在文件末尾，作为模块的"入口"。
-   - 排序原则：读者从文件头读到文件尾时，先看到原子操作，再看到组合调用，最后看到对外接口，符合"自底向上"的阅读直觉。
+   - **自顶向下**：按函数调用链的**正序**排列——对外暴露的公共函数放最上方，被调用的私有函数按调用顺序依次向下排列。
+   - **公共函数在文件最顶部**：所有对外暴露的公共函数（不含 `_` 前缀）必须放在文件开头，作为模块的"入口"。
+   - 排序原则：读者从文件头读到文件尾时，先看到对外接口和高层调用流程，再看到底层实现细节，符合"先总后分"的阅读直觉。
 
 ## 参考写法（示例）
 
@@ -137,10 +137,17 @@ def _remove_brackets(text: str) -> str:
     ...
 ```
 
-**推荐**（自底向上排列，公共函数在文件最底部）：
+**推荐**（自顶向下排列，公共函数在文件最顶部）：
 
 ```python
 # name_cn_pure.py
+
+def clean_cn_pure_name(text: str | None) -> str:
+    """清洗纯中文机构名称（公共函数）。"""
+    s = _strip_title_suffix(text)
+    s = _normalize_hospital_name(s)
+    return _remove_brackets(s)
+
 
 def _strip_title_suffix(text: str) -> str:
     """去除名称末尾的职称后缀。"""
@@ -155,13 +162,6 @@ def _normalize_hospital_name(text: str) -> str:
 def _remove_brackets(text: str) -> str:
     """去除名称中的括号及其内容。"""
     ...
-
-
-def clean_cn_pure_name(text: str | None) -> str:
-    """清洗纯中文机构名称。"""
-    s = _strip_title_suffix(text)
-    s = _normalize_hospital_name(s)
-    return _remove_brackets(s)
 ```
 
 **Worker 文件示例**（`run.py`）：
@@ -172,9 +172,16 @@ def clean_cn_pure_name(text: str | None) -> str:
 class CnPureCleansingWorker(BaseWorker):
     SECTION: ClassVar[str] = "cn_pure_cleansing"
 
-    # region 底层：数据库操作
-    @staticmethod
-    def _upsert_batch(cfg, records, logger): ...
+    # region 顶层：配置加载
+    def load_config(self): ...
+    # endregion
+
+    # region 高层：步骤编排
+    def _execute_steps(self): ...
+    # endregion
+
+    # region 中层：线程调度
+    def _run_thread_fetch(self, cfg, task_ranges): ...
     # endregion
 
     # region 中层：单线程处理
@@ -182,20 +189,13 @@ class CnPureCleansingWorker(BaseWorker):
     def _process_range(start_idx, end_idx, thread_id, cfg, logger): ...
     # endregion
 
-    # region 中层：线程调度
-    def _run_thread_fetch(self, cfg, task_ranges): ...
-    # endregion
-
-    # region 高层：步骤编排
-    def _execute_steps(self): ...
-    # endregion
-
-    # region 顶层：配置加载
-    def load_config(self): ...
+    # region 底层：数据库操作
+    @staticmethod
+    def _upsert_batch(cfg, records, logger): ...
     # endregion
 ```
 
-排序规则：`_upsert_batch`（底层写入）→ `_process_range`（线程处理）→ `_run_thread_fetch`（调度）→ `_execute_steps`（编排）→ `load_config`（入口）。
+排序规则：`load_config`（入口）→ `_execute_steps`（编排）→ `_run_thread_fetch`（调度）→ `_process_range`（线程处理）→ `_upsert_batch`（底层写入）。
 
 ## 适用范围
 
