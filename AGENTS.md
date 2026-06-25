@@ -16,7 +16,7 @@
 修改代码前，只读取与当前任务最相关的 `.agents/` 规则或技能：
 
 - 涉及 **任意 Python 子项目**（`trials-spider/`、`trials-web-api/`、`trials-cfdi-captcha/`）：
-  - 编写或修改 `.py` 时读取 `.agents/rules/trials-python-pyrefly-style.md`（Pyrefly 类型要求）。
+  - 编写或修改 `.py` 时读取 `.agents/rules/trials-python-style.md`（注释与类型注解规范）。
 - 涉及 `trials-spider/**`：
   - 修改 Worker 时读取 `.agents/skills/trials-spider-workers-structure/SKILL.md`。
   - 修改数据库访问时读取 `.agents/skills/trials-spider-sqlite/SKILL.md`。
@@ -38,7 +38,7 @@
 - 不执行破坏性 git 或文件系统命令。
 - 搜索优先使用 `rg`。
 - 优先使用仓库已有模式、工具函数和 Repository。
-- Python 改动须满足 Pyrefly 类型检查（见 `.agents/rules/trials-python-pyrefly-style.md`）；完成后运行 `python scripts/pyrefly_check.py` 或对应子模块检查。
+- Python 改动须满足注释与类型注解规范（见 `.agents/rules/trials-python-style.md`）；完成后运行 `python scripts/pyrefly_check.py` 或对应子模块检查。
 - 注释要简洁、有业务意义，避免重复解释代码字面含义。
 - 业务日志、业务注释、项目说明优先使用简体中文，并与周边代码风格保持一致。
 

@@ -222,4 +222,4 @@ def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
 - Worker 中的数据库读写模式
 - 表结构修改流程
 
-表字段顺序参考 `.agents/rules/trials-spider-sqlite-fields.mdc`；Python 结构化与函数拆分参考 `.agents/rules/trials-spider-python-style.mdc`。
+表字段顺序参考 `.agents/rules/trials-spider-sqlite-fields.mdc`；Python 结构化与函数拆分参考 `.agents/rules/trials-python-style.md`。
