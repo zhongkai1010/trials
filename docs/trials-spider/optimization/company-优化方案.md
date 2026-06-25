@@ -1,4 +1,4 @@
-# 申办方名称清理与标准化 — 优化方案
+﻿# 申办方名称清理与标准化 — 优化方案
 
 > 分析范围：`trials-spider/apps/company` 全部代码文件
 > 分析日期：2026-06-12
@@ -24,6 +24,8 @@
 8_group_merge  → 按 clean_name 分组聚合 → trials_company + aliases 回写
 9_cn_match_nmpa → NMPA 浏览器匹配企业详情 → 回写 trials_company
 10_cn_match    → aliases 精确匹配 → 回写 trials_company_name
+11_clean_cde   → 清理 CDE 源数据中的噪声记录
+12_clean_cde_trial → 清理 CDE 临床试验源数据中的噪声记录
 ```
 
 ### 1.3 main.py 编排逻辑
@@ -31,7 +33,7 @@
 [main.py](file:///d:/projects/trials/trials-spider/apps/company/main.py) 职责简洁：
 
 1. `import database.models` 注册 ORM 元数据
-2. 从 `workers` 包导入 10 个 Worker 类
+2. 从 `workers` 包导入 12 个 Worker 类
 3. 按顺序定义 `_WORKER_CLASSES` 列表
 4. 调用 `run_standard_pipeline(_WORKER_CLASSES, __file__)` 依次执行
 
@@ -39,14 +41,14 @@
 
 ### 1.4 config.ini 配置结构
 
-| 节 | 用途 | 关键配置项 |
-|----|------|-----------|
-| `[main]` | 应用名称与前缀 | `name`, `prefix` |
-| `[log]` | 日志级别、目录、编码 | `level`, `log_dir`, `console`, `file` |
-| `[database]` | 主库 SQLite 路径与 WAL | `database_path`, `use_wal_mode`, `busy_timeout_ms` |
-| `[browser]` | Playwright 浏览器参数 | `headless`, `slow_mo`, `page_timeout`, `viewport_*` |
-| `[company]` | 外部数据源路径 | `cde_db_path`, `cde_trial_db_path` |
-| `[cde]` ~ `[cn_match]` | 各 Worker 专用配置 | `name`, `enabled`, `log_filename`, `thread_count` 等 |
+| 节                            | 用途                   | 关键配置项                                           |
+| ----------------------------- | ---------------------- | ---------------------------------------------------- |
+| `[main]`                      | 应用名称与前缀         | `name`, `prefix`                                     |
+| `[log]`                       | 日志级别、目录、编码   | `level`, `log_dir`, `console`, `file`                |
+| `[database]`                  | 主库 SQLite 路径与 WAL | `database_path`, `use_wal_mode`, `busy_timeout_ms`   |
+| `[browser]`                   | Playwright 浏览器参数  | `headless`, `slow_mo`, `page_timeout`, `viewport_*`  |
+| `[company]`                   | 外部数据源路径         | `cde_db_path`, `cde_trial_db_path`                   |
+| `[cde]` ~ `[clean_cde_trial]` | 各 Worker 专用配置     | `name`, `enabled`, `log_filename`, `thread_count` 等 |
 
 ### 1.5 各 Worker 详细分析
 
@@ -75,12 +77,12 @@
 
 #### Worker 4-7: 四类语言清洗 Worker
 
-| Worker | category | 清洗函数 | category 是否更新 |
-|--------|----------|---------|------------------|
-| CnEngMixedCleansingWorker | cn_eng_mixed | `clean_cn_eng_mixed_name` | 是 |
-| CnPureCleansingWorker | cn_pure | `clean_cn_pure_name` | 是 |
-| EngPureCleansingWorker | eng_pure | `clean_eng_pure_name` | 否 |
-| NoneLangCleansingWorker | none_lang | `clean_none_lang_name`（返回空串） | 否 |
+| Worker                    | category     | 清洗函数                           | category 是否更新 |
+| ------------------------- | ------------ | ---------------------------------- | ----------------- |
+| CnEngMixedCleansingWorker | cn_eng_mixed | `clean_cn_eng_mixed_name`          | 是                |
+| CnPureCleansingWorker     | cn_pure      | `clean_cn_pure_name`               | 是                |
+| EngPureCleansingWorker    | eng_pure     | `clean_eng_pure_name`              | 否                |
+| NoneLangCleansingWorker   | none_lang    | `clean_none_lang_name`（返回空串） | 否                |
 
 四个 Worker 结构高度相似：5 步流程，按 id 范围多线程，keyset 分页 + flush。
 
@@ -107,16 +109,26 @@
 - **数据流**：加载 alias 索引 → 按 id 范围多线程 → 精确匹配 → 回写字段
 - **特殊**：`alias_index` 为只读共享数据，线程安全
 
+#### Worker 11: CleanCdeWorker（11_clean_cde）
+
+- **职责**：清理 CDE 源数据中的噪声企业名称记录
+- **流程**：按规则匹配噪声模式，标记或删除无效记录
+
+#### Worker 12: CleanCdeTrialWorker（12_clean_cde_trial）
+
+- **职责**：清理 CDE 临床试验源数据中的噪声企业名称记录
+- **流程**：与 Worker 11 类似，针对 CDE 临床试验数据源
+
 ### 1.6 utils/ 工具模块分析
 
-| 模块 | 功能 | 对外函数 | 代码行数 |
-|------|------|---------|---------|
-| `name_cn_eng_mixed.py` | 中英混合名称清洗（12 条规则 + 4 条路径函数） | `clean_cn_eng_mixed_name` | ~660 |
-| `name_cn_pure.py` | 纯中文名称清洗（4 条规则） | `clean_cn_pure_name` | ~275 |
-| `name_eng_pure.py` | 纯英文名称清洗（8 条规则） | `clean_eng_pure_name` | ~385 |
-| `name_none_lang.py` | 无语言名称清洗（直接返回空串） | `clean_none_lang_name` | ~28 |
-| `cn_match_alias.py` | aliases 精确匹配辅助 | `build_alias_index_for_cn_match`, `apply_company_alias_match_to_entity` | ~60 |
-| `nmpa_datasearch.py` | NMPA 浏览器交互、搜索、详情解析、批量匹配 | `process_nmpa_company_match_rows`, `open_nmpa_datasearch_session`, `close_nmpa_datasearch_session`, `apply_nmpa_company_match_result` | ~1460 |
+| 模块                   | 功能                                         | 对外函数                                                                                                                              | 代码行数 |
+| ---------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `name_cn_eng_mixed.py` | 中英混合名称清洗（12 条规则 + 4 条路径函数） | `clean_cn_eng_mixed_name`                                                                                                             | ~660     |
+| `name_cn_pure.py`      | 纯中文名称清洗（4 条规则）                   | `clean_cn_pure_name`                                                                                                                  | ~275     |
+| `name_eng_pure.py`     | 纯英文名称清洗（8 条规则）                   | `clean_eng_pure_name`                                                                                                                 | ~385     |
+| `name_none_lang.py`    | 无语言名称清洗（直接返回空串）               | `clean_none_lang_name`                                                                                                                | ~28      |
+| `cn_match_alias.py`    | aliases 精确匹配辅助                         | `build_alias_index_for_cn_match`, `apply_company_alias_match_to_entity`                                                               | ~60      |
+| `nmpa_datasearch.py`   | NMPA 浏览器交互、搜索、详情解析、批量匹配    | `process_nmpa_company_match_rows`, `open_nmpa_datasearch_session`, `close_nmpa_datasearch_session`, `apply_nmpa_company_match_result` | ~1460    |
 
 ---
 
@@ -126,38 +138,38 @@
 
 #### ✅ 合规项
 
-| 检查项 | 结果 |
-|--------|------|
-| 所有 Worker 继承 BaseWorker | ✅ 全部合规 |
-| 均有 Config dataclass | ✅ 全部合规 |
-| 步骤编排使用 `with self.step(n, desc)` | ✅ 全部合规 |
+| 检查项                                                               | 结果        |
+| -------------------------------------------------------------------- | ----------- |
+| 所有 Worker 继承 BaseWorker                                          | ✅ 全部合规 |
+| 均有 Config dataclass                                                | ✅ 全部合规 |
+| 步骤编排使用 `with self.step(n, desc)`                               | ✅ 全部合规 |
 | 多线程使用 `split_task_ranges` + `run_thread_pool` + `@staticmethod` | ✅ 全部合规 |
-| 无 `def run()` 兼容入口 | ✅ 全部合规 |
-| 无独立 `task.py` | ✅ 全部合规 |
-| 无 `_Holder` 间接提交 | ✅ 全部合规 |
-| 无独立 `_load_xxx_config` | ✅ 全部合规 |
-| 无 `apps/*/database/` 表 CRUD | ✅ 全部合规 |
-| 数据库访问走 Repository | ✅ 全部合规 |
-| 浏览器 Worker 线程隔离（9_cn_match_nmpa） | ✅ 合规 |
-| `__init__.py` 注册完整 | ✅ 合规 |
-| `main.py` 编排正确 | ✅ 合规 |
+| 无 `def run()` 兼容入口                                              | ✅ 全部合规 |
+| 无独立 `task.py`                                                     | ✅ 全部合规 |
+| 无 `_Holder` 间接提交                                                | ✅ 全部合规 |
+| 无独立 `_load_xxx_config`                                            | ✅ 全部合规 |
+| 无 `apps/*/database/` 表 CRUD                                        | ✅ 全部合规 |
+| 数据库访问走 Repository                                              | ✅ 全部合规 |
+| 浏览器 Worker 线程隔离（9_cn_match_nmpa）                            | ✅ 合规     |
+| `__init__.py` 注册完整                                               | ✅ 合规     |
+| `main.py` 编排正确                                                   | ✅ 合规     |
 
 #### ⚠️ 不合规/待改进项
 
-| # | 检查项 | 涉及 Worker | 问题描述 | 优先级 |
-|---|--------|------------|---------|--------|
-| 1 | 批量写入分批提交 + 逐条回退 | 1_cde, 2_cde_trial | `_flush_upsert_batch` 无逐条回退逻辑；整批失败时所有记录丢失 | 高 |
-| 2 | 批量写入分批提交 + 逐条回退 | 8_group_merge | `batch_upsert_standard` 无逐条回退；单条异常仅 `error += 1` 但未重试 | 高 |
-| 3 | run.py 中 if/for/函数调用单行中文注释 | 4-7 清洗 Worker | `_process_range` 和 `_clean_one_entity` 内缺少业务意图注释 | 中 |
-| 4 | run.py 中 if/for/函数调用单行中文注释 | 10_cn_match | `_process_range` 和 `_match_one_entity` 内缺少业务意图注释 | 中 |
-| 5 | 函数排序：自底向上，公共函数在文件最底部 | 1_cde | `load_config`（高层）在文件中间偏上位置，`_build_*`（底层）在下方，但 `__main__` 块在最后，整体排序不完全符合自底向上 | 低 |
-| 6 | 函数排序：自底向上 | nmpa_datasearch.py | `process_nmpa_company_match_rows`（顶层入口）在文件末尾，符合规范；但中间层 `_finish_*` 系列函数与底层工具函数混杂 | 低 |
+| #   | 检查项                                   | 涉及 Worker        | 问题描述                                                                                                              | 优先级 |
+| --- | ---------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------- | ------ |
+| 1   | 批量写入分批提交，异常跳过               | 1_cde, 2_cde_trial | `_flush_upsert_batch` 无异常保护；整批失败时所有记录丢失                                                              | 高     |
+| 2   | 批量写入分批提交，异常跳过               | 8_group_merge      | `batch_upsert_standard` 无异常保护；单条异常仅 `error += 1` 但未重试                                                  | 高     |
+| 3   | run.py 中 if/for/函数调用单行中文注释    | 4-7 清洗 Worker    | `_process_range` 和 `_clean_one_entity` 内缺少业务意图注释                                                            | 中     |
+| 4   | run.py 中 if/for/函数调用单行中文注释    | 10_cn_match        | `_process_range` 和 `_match_one_entity` 内缺少业务意图注释                                                            | 中     |
+| 5   | 函数排序：自顶向下，公共函数在文件最顶部 | 1_cde              | `load_config`（高层）在文件中间偏上位置，`_build_*`（底层）在下方，但 `__main__` 块在最后，整体排序不完全符合自顶向下 | 低     |
+| 6   | 函数排序：自顶向下                       | nmpa_datasearch.py | `process_nmpa_company_match_rows`（顶层入口）在文件末尾，不符合规范（应在文件顶部）；但中间层 `_finish_*` 系列函数与底层工具函数混杂    | 低     |
 
 ### 2.2 代码缺陷与潜在问题
 
-#### 缺陷 1：`_flush_upsert_batch` 无逐条回退（高优先级）
+#### 缺陷 1：`_flush_upsert_batch` 无异常保护（高优先级）
 
-**涉及**：[1_cde/run.py:329-353](file:///d:/projects/trials/trials-spider/apps/company/workers/1_cde/run.py#L329-353)、[2_cde_trial/run.py:242-266](file:///d:/projects/trials/trials-spider/apps/company/workers/2_cde_trial/run.py#L242-266)
+**涉及**：[1_cde/run.py](file:///d:/projects/trials/trials-spider/apps/company/workers/1_cde/run.py)、[2_cde_trial/run.py](file:///d:/projects/trials/trials-spider/apps/company/workers/2_cde_trial/run.py)
 
 **问题**：当 `repo.batch_upsert(pending)` 抛出异常时，整批记录（最多 1000 条）全部丢失，无法追溯哪些记录失败。
 
@@ -175,32 +187,22 @@ def _flush_upsert_batch(repo, pending, stats, cfg, logger=None):
             retry_delay=max(0.0, cfg.db_retry_delay),
         )
     except Exception:
-        # 整批失败时逐条重试，确保仅脏数据丢失
-        for record in pending:
-            try:
-                stats["inserted"] += repo.batch_upsert(
-                    [record],
-                    max_retries=max(1, cfg.db_max_retries),
-                    retry_delay=max(0.0, cfg.db_retry_delay),
-                )
-            except Exception:
-                stats["error"] += 1
-                if logger:
-                    logger.warning("  单条写入失败: name={}", record.get("name", ""))
+        logger.warning("  批次写入失败，跳过该批 %d 条记录", len(pending))
+        stats["error"] += len(pending)
     pending.clear()
 ```
 
-#### 缺陷 2：GroupMergeWorker 批量写入无逐条回退（高优先级）
+#### 缺陷 2：GroupMergeWorker 批量写入无异常保护（高优先级）
 
-**涉及**：[8_group_merge/run.py:99-141](file:///d:/projects/trials/trials-spider/apps/company/workers/8_group_merge/run.py#L99-141)
+**涉及**：[8_group_merge/run.py](file:///d:/projects/trials/trials-spider/apps/company/workers/8_group_merge/run.py)
 
 **问题**：`batch_upsert_standard(pending)` 失败时，整批记录丢失。当前仅在 `except` 中 `error += 1`，但该 `except` 包裹的是单条 `pending.append` + 批量提交逻辑，实际批量提交在循环外。
 
-**建议**：将批量提交逻辑改为分批 + 逐条回退模式，与 Worker 1/2 保持一致。
+**建议**：将批量提交逻辑改为分批提交，异常记录日志并跳过该批。
 
 #### 缺陷 3：Worker 4-7 清洗后 `_clean_one_entity` 返回 `"inserted"` 语义不准确（中优先级）
 
-**涉及**：[4_cn_eng_mixed_cleansing/run.py:125-148](file:///d:/projects/trials/trials-spider/apps/company/workers/4_cn_eng_mixed_cleansing/run.py#L125-148) 及同类 Worker
+**涉及**：[4_cn_eng_mixed_cleansing/run.py](file:///d:/projects/trials/trials-spider/apps/company/workers/4_cn_eng_mixed_cleansing/run.py) 及同类 Worker
 
 **问题**：清洗 Worker 中 `_clean_one_entity` 对"有变更"的记录返回 `"inserted"`，但实际操作是 `UPDATE` 而非 `INSERT`。统计口径 `inserted` 在清洗场景下语义为"已更新"，与 Worker 1/2 的"新插入"含义不同，容易造成汇总日志误解。
 
@@ -208,7 +210,7 @@ def _flush_upsert_batch(repo, pending, stats, cfg, logger=None):
 
 #### 缺陷 4：`CnPureCleansingWorker._clean_one_entity` 未更新 `category`（低优先级）
 
-**涉及**：[5_cn_pure_cleansing/run.py:124-143](file:///d:/projects/trials/trials-spider/apps/company/workers/5_cn_pure_cleansing/run.py#L124-143)
+**涉及**：[5_cn_pure_cleansing/run.py](file:///d:/projects/trials/trials-spider/apps/company/workers/5_cn_pure_cleansing/run.py)
 
 **问题**：清洗后调用 `classify_name(new_clean_name)` 更新了 `category`，但如果清洗后名称的语言分类发生变化（如从 `cn_pure` 变为 `cn_eng_mixed`），当前逻辑会更新 `category` 但记录仍留在 `cn_pure` 的处理范围内。这与 `CnEngMixedCleansingWorker` 的行为一致（也更新 category），但 `EngPureCleansingWorker` 和 `NoneLangCleansingWorker` 不更新 category，行为不统一。
 
@@ -216,7 +218,7 @@ def _flush_upsert_batch(repo, pending, stats, cfg, logger=None):
 
 #### 缺陷 5：`nmpa_datasearch.py` 中 `_process_range` 先全量拉取再处理（中优先级）
 
-**涉及**：[9_cn_match_nmpa/run.py:260-283](file:///d:/projects/trials/trials-spider/apps/company/workers/9_cn_match_nmpa/run.py#L260-283)
+**涉及**：[9_cn_match_nmpa/run.py](file:///d:/projects/trials/trials-spider/apps/company/workers/9_cn_match_nmpa/run.py)
 
 **问题**：`_process_range` 先将整个 id 区间的记录全部拉入内存（`chunk.extend(rows)`），再交给 `process_nmpa_company_match_rows` 处理。当候选记录量大时（如数万条），单线程内存占用较高。
 
@@ -224,24 +226,17 @@ def _flush_upsert_batch(repo, pending, stats, cfg, logger=None):
 
 #### 缺陷 6：`CdeCompanyWorker._build_default_event_date_map` 全量加载 accept_id（低优先级）✅ 已优化
 
-**涉及**：[1_cde/run.py:717-753](file:///d:/projects/trials/trials-spider/apps/company/workers/1_cde/run.py#L717-753)
+**涉及**：[1_cde/run.py](file:///d:/projects/trials/trials-spider/apps/company/workers/1_cde/run.py)
 
 **问题**：先查询全部 `cde_default.accept_id`，再分 chunk 查 `cde_accept`。当 `cde_default` 表很大时，全量加载 accept_id 到内存可能较慢。
 
 **当前进展**：已复用 `CDEAcceptRepository.get_acceptance_date_map()` 统一按 accept_id 分批查询受理日期，移除 Worker 内手写 chunk 查询逻辑；`cde_default.accept_id` 仍为必要输入集合，后续如数据继续增大可进一步改为 JOIN/流式查询。
 
-**建议**：改为直接用 SQL JOIN 一次性查询，避免两次查询和 Python 端分 chunk：
-
-```sql
-SELECT d.accept_id, a.acceptance_date
-FROM cde_default d
-JOIN cde_accept a ON d.accept_id = a.accept_id
-WHERE d.accept_id IS NOT NULL AND a.acceptance_date IS NOT NULL
-```
+**建议**：改为直接用 SQL JOIN 一次性查询，避免两次查询和 Python 端分 chunk。
 
 #### 缺陷 7：`_run_thread_collect` 中 `_submit` 闭包参数过多（低优先级）
 
-**涉及**：[1_cde/run.py:282-299](file:///d:/projects/trials/trials-spider/apps/company/workers/1_cde/run.py#L282-299)
+**涉及**：[1_cde/run.py](file:///d:/projects/trials/trials-spider/apps/company/workers/1_cde/run.py)
 
 **问题**：`_submit` 向 `_process_range` 传递了 12 个参数，可读性较差。
 
@@ -249,29 +244,29 @@ WHERE d.accept_id IS NOT NULL AND a.acceptance_date IS NOT NULL
 
 ### 2.3 代码风格问题
 
-| # | 问题 | 涉及文件 | 描述 |
-|---|------|---------|------|
-| 1 | 缺少单行中文注释 | 4-7 清洗 Worker 的 `_process_range` | `while last_id < end_id:`、`for row in entities:`、`session.flush()` 等关键行缺少业务意图注释 |
-| 2 | 缺少单行中文注释 | 10_cn_match 的 `_process_range` | 同上 |
-| 3 | 缺少单行中文注释 | 1_cde 的 `_process_range` | `for row in rows:`、`pending.extend(upsert_records)` 等行缺少注释 |
-| 4 | docstring 不完整 | 4-7 清洗 Worker 的 `load_config` | 缺少 Returns 说明 |
-| 5 | docstring 不完整 | 8_group_merge 的 `load_config` | 缺少 Returns 说明 |
-| 6 | `name_none_lang.py` 过于简单 | name_none_lang.py | 整个模块仅 28 行，函数体仅 `return ""`；可考虑内联到 Worker 中 |
+| #   | 问题                         | 涉及文件                            | 描述                                                                                          |
+| --- | ---------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------- |
+| 1   | 缺少单行中文注释             | 4-7 清洗 Worker 的 `_process_range` | `while last_id < end_id:`、`for row in entities:`、`session.flush()` 等关键行缺少业务意图注释 |
+| 2   | 缺少单行中文注释             | 10_cn_match 的 `_process_range`     | 同上                                                                                          |
+| 3   | 缺少单行中文注释             | 1_cde 的 `_process_range`           | `for row in rows:`、`pending.extend(upsert_records)` 等行缺少注释                             |
+| 4   | docstring 不完整             | 4-7 清洗 Worker 的 `load_config`    | 缺少 Returns 说明                                                                             |
+| 5   | docstring 不完整             | 8_group_merge 的 `load_config`      | 缺少 Returns 说明                                                                             |
+| 6   | `name_none_lang.py` 过于简单 | name_none_lang.py                   | 整个模块仅 28 行，函数体仅 `return ""`；可考虑内联到 Worker 中                                |
 
 ### 2.4 问题汇总表
 
-| # | 问题 | 优先级 | 涉及 Worker/文件 | 修改建议 |
-|---|------|--------|-----------------|---------|
-| 1 | 批量写入无逐条回退 | 高 | 1_cde, 2_cde_trial | `_flush_upsert_batch` 增加 try/except 逐条回退 |
-| 2 | GroupMerge 批量写入无逐条回退 | 高 | 8_group_merge | 改为分批 + 逐条回退 |
-| 3 | NMPA Worker 全量拉取再处理 | 中 | 9_cn_match_nmpa | 改为流式分批处理 |
-| 4 | 清洗 Worker 缺少单行中文注释 | 中 | 4-7, 10 | 补充 if/for/函数调用注释 |
-| 5 | `inserted` 语义在清洗场景不准确 | 中 | 4-7 | 文档说明或增加 `updated` 字段 |
-| 6 | 清洗 Worker category 更新策略不统一 | 低 | 4-7 | 统一为全部更新 |
-| 7 | `_build_default_event_date_map` 两次查询 ✅ 已优化 | 低 | 1_cde | 已复用 Repository 分批查询；JOIN 可作为后续进一步优化 |
-| 8 | `load_config` docstring 不完整 | 低 | 4-8 | 补充 Returns 说明 |
-| 9 | `name_none_lang.py` 可内联 | 低 | 7_none_lang_cleansing | 考虑移除独立模块 |
-| 10 | `_submit` 闭包参数过多 | 低 | 1_cde | 可保持现状 |
+| #   | 问题                                               | 优先级 | 涉及 Worker/文件      | 修改建议                                              |
+| --- | -------------------------------------------------- | ------ | --------------------- | ----------------------------------------------------- |
+| 1   | 批量写入无异常保护                                 | 高     | 1_cde, 2_cde_trial    | `_flush_upsert_batch` 增加 try/except 异常日志跳过    |
+| 2   | GroupMerge 批量写入无异常保护                      | 高     | 8_group_merge         | 改为分批提交，异常记录日志并跳过该批                  |
+| 3   | NMPA Worker 全量拉取再处理                         | 中     | 9_cn_match_nmpa       | 改为流式分批处理                                      |
+| 4   | 清洗 Worker 缺少单行中文注释                       | 中     | 4-7, 10               | 补充 if/for/函数调用注释                              |
+| 5   | `inserted` 语义在清洗场景不准确                    | 中     | 4-7                   | 文档说明或增加 `updated` 字段                         |
+| 6   | 清洗 Worker category 更新策略不统一                | 低     | 4-7                   | 统一为全部更新                                        |
+| 7   | `_build_default_event_date_map` 两次查询 ✅ 已优化 | 低     | 1_cde                 | 已复用 Repository 分批查询；JOIN 可作为后续进一步优化 |
+| 8   | `load_config` docstring 不完整                     | 低     | 4-8                   | 补充 Returns 说明                                     |
+| 9   | `name_none_lang.py` 可内联                         | 低     | 7_none_lang_cleansing | 考虑移除独立模块                                      |
+| 10  | `_submit` 闭包参数过多                             | 低     | 1_cde                 | 可保持现状                                            |
 
 ---
 
@@ -322,30 +317,7 @@ def _clean_one_entity(row, logger):
 
 **现状**：`_process_range` 先全量拉取候选记录到 `chunk` 列表，再交给 `process_nmpa_company_match_rows` 处理。
 
-**方案**：改为分批拉取 + 分批处理，每批 `_BATCH_SIZE` 条：
-
-```python
-@staticmethod
-def _process_range(start_id, end_id, thread_id, cfg, ...):
-    with sync_playwright() as playwright:
-        browser = context = session = None
-        try:
-            last_id = start_id - 1
-            while last_id < end_id:
-                # 分批拉取
-                rows = _fetch_batch(cfg, start_id, end_id, after_id=last_id)
-                if not rows:
-                    break
-                # 首批或重启后打开浏览器
-                if session is None:
-                    browser, context, session = _open_runtime_session(...)
-                # 逐条处理本批
-                for row in rows:
-                    ...
-                last_id = int(rows[-1].get("id") or last_id)
-        finally:
-            close_nmpa_datasearch_session(browser, context)
-```
+**方案**：改为分批拉取 + 分批处理，每批 `_BATCH_SIZE` 条。
 
 **收益**：内存占用从 O(N) 降为 O(batch_size)；浏览器会话可跨批复用。
 
@@ -353,29 +325,7 @@ def _process_range(start_id, end_id, thread_id, cfg, ...):
 
 **现状**：先查全部 `cde_default.accept_id`，再分 chunk 查 `cde_accept`。
 
-**方案**：
-
-```python
-@staticmethod
-def _build_default_event_date_map(cde_db_path):
-    init_db(DatabaseConfig(database_path=cde_db_path))
-    with get_session_local()() as session:
-        rows = session.query(
-            CDEDefault.accept_id,
-            CDEAccept.acceptance_date,
-        ).join(CDEAccept, CDEDefault.accept_id == CDEAccept.accept_id).all()
-    result = {}
-    for aid, date_val in rows:
-        aid_str = (aid or "").strip()
-        date_str = (date_val or "").strip()
-        if aid_str and date_str:
-            try:
-                dt = datetime.strptime(date_str[:10], "%Y-%m-%d")
-                result[aid_str] = (dt + timedelta(days=60)).strftime("%Y-%m-%d")
-            except (ValueError, IndexError):
-                pass
-    return result
-```
+**方案**：使用 SQL JOIN 一次性查询。
 
 **当前进展**：本轮先完成 Repository 化的分批 IN 查询，避免在 Worker 内全量扫描 `CDEAccept` 并重复维护 chunk 逻辑；是否改成 JOIN 可后续结合实际数据量再评估。
 
@@ -385,36 +335,9 @@ def _build_default_event_date_map(cde_db_path):
 
 #### 优化 4：抽取清洗 Worker 公共 `_process_range` 模板（中优先级）
 
-**现状**：Worker 3-7 和 Worker 10 的 `_process_range` 结构几乎完全相同：
+**现状**：Worker 3-7 和 Worker 10 的 `_process_range` 结构几乎完全相同。
 
-```python
-@staticmethod
-def _process_range(start_id, end_id, thread_id, cfg, logger, ...):
-    stats = {"inserted": 0, "skipped": 0, "error": 0}
-    last_id = start_id - 1
-    while last_id < end_id:
-        with session_scope(cfg) as session:
-            repo = ...
-            entities = repo.fetch_xxx_id_window(...)
-            for row in entities:
-                last_id = ...
-                outcome = XxxWorker._clean_one_entity(row, logger)
-                stats[outcome] += 1
-            session.flush()
-        if len(entities) < _BATCH_SIZE:
-            break
-    return stats
-```
-
-**方案**：根据项目规范"不引入中间基类"，不建议抽取 `CategoryCleansingWorker` 基类。但可以在 `common/` 或 `utils/` 中提供一个**纯函数**来封装通用的 keyset 分页 + 逐条处理 + flush 逻辑：
-
-```python
-def process_id_range_with_session(
-    cfg, start_id, end_id, batch_size,
-    fetch_fn, process_fn, logger,
-):
-    """通用 id 范围处理：keyset 分页 + 逐条处理 + flush. ..."""
-```
+**方案**：根据项目规范"不引入中间基类"，不建议抽取 `CategoryCleansingWorker` 基类。但可以在 `common/` 或 `utils/` 中提供一个**纯函数**来封装通用的 keyset 分页 + 逐条处理 + flush 逻辑。
 
 **收益**：减少约 5 × 30 行 = 150 行重复代码，且新增清洗 Worker 时只需实现 `fetch_fn` 和 `process_fn`。
 
@@ -436,11 +359,11 @@ def process_id_range_with_session(
 
 **方案**：拆分为 2-3 个模块：
 
-| 模块 | 职责 |
-|------|------|
+| 模块              | 职责                                                                      |
+| ----------------- | ------------------------------------------------------------------------- |
 | `nmpa_browser.py` | 浏览器步骤（`_open_target_page`、`_click_*`、`NmpaDatasearchBrowser` 类） |
-| `nmpa_parse.py` | HTML 解析（`_NmpaDetailTableParser`、`parse_nmpa_detail_html`、地址推算） |
-| `nmpa_match.py` | 批量匹配编排（`process_nmpa_company_match_rows`、`_finish_*` 系列） |
+| `nmpa_parse.py`   | HTML 解析（`_NmpaDetailTableParser`、`parse_nmpa_detail_html`、地址推算） |
+| `nmpa_match.py`   | 批量匹配编排（`process_nmpa_company_match_rows`、`_finish_*` 系列）       |
 
 **收益**：单一职责，便于独立测试和维护。
 
@@ -448,59 +371,50 @@ def process_id_range_with_session(
 
 #### 优化 7：`cn_match_alias.py` 中 `apply_company_alias_match_to_entity` 使用 `setattr` 逐字段赋值（低优先级）
 
-**现状**：[cn_match_alias.py:50-60](file:///d:/projects/trials/trials-spider/apps/company/utils/cn_match_alias.py#L50-60) 中对 `country`、`province`、`city`、`district`、`address` 5 个字段逐一 `setattr`。
-
-**方案**：可以用循环 + 字段列表简化：
-
-```python
-for field in ("clean_name", "category", "country", "province", "city", "district", "address"):
-    value = standard_row.get(field)
-    if value is not None:
-        setattr(row, field, value)
-```
-
-但需注意 `clean_name` 有空值检查的特殊逻辑，`is_manual` 有条件赋值逻辑，不能简单合并。
+**现状**：[cn_match_alias.py](file:///d:/projects/trials/trials-spider/apps/company/utils/cn_match_alias.py) 中对 `country`、`province`、`city`、`district`、`address` 5 个字段逐一 `setattr`。
 
 **建议**：保持当前写法，业务逻辑清晰比代码简洁更重要。
 
 ### 3.4 优化建议优先级排序
 
-| 优先级 | 优化项 | 预期收益 | 实施难度 | 风险 |
-|--------|--------|---------|---------|------|
-| 高 | 1. 清洗 Worker 合并为单次全表扫描 | 耗时减少 50%-70% | 中 | 需调整 config.ini 和 main.py |
-| 高 | 2. 批量写入增加逐条回退 | 数据安全性提升 | 低 | 低 |
-| 中 | 3. NMPA Worker 流式分批处理 | 内存占用降低 | 中 | 需修改 nmpa_datasearch.py |
-| 中 | 4. 补充单行中文注释 | 可读性提升 | 低 | 无 |
-| 中 | 5. 抽取清洗 Worker 公共处理逻辑 | 减少约 150 行重复 | 中 | 需评估是否违反自包含原则 |
-| 低 | 6. `_build_default_event_date_map` 改 JOIN 🟡 部分完成 | 查询效率提升 | 低 | 低 |
-| 低 | 7. `name_none_lang.py` 内联 | 减少一个文件 | 低 | 无 |
-| 低 | 8. `nmpa_datasearch.py` 拆分 | 可维护性提升 | 高 | 需大量 import 调整 |
-| 低 | 9. 清洗 Worker category 更新策略统一 | 行为一致性 | 低 | 低 |
-| 低 | 10. `load_config` docstring 补全 | 文档完整性 | 低 | 无 |
+| 优先级 | 优化项                                                 | 预期收益          | 实施难度 | 风险                         |
+| ------ | ------------------------------------------------------ | ----------------- | -------- | ---------------------------- |
+| 高     | 1. 清洗 Worker 合并为单次全表扫描                      | 耗时减少 50%-70%  | 中       | 需调整 config.ini 和 main.py |
+| 高     | 2. 批量写入增加异常保护                                | 数据安全性提升    | 低       | 低                           |
+| 中     | 3. NMPA Worker 流式分批处理                            | 内存占用降低      | 中       | 需修改 nmpa_datasearch.py    |
+| 中     | 4. 补充单行中文注释                                    | 可读性提升        | 低       | 无                           |
+| 中     | 5. 抽取清洗 Worker 公共处理逻辑                        | 减少约 150 行重复 | 中       | 需评估是否违反自包含原则     |
+| 低     | 6. `_build_default_event_date_map` 改 JOIN 🟡 部分完成 | 查询效率提升      | 低       | 低                           |
+| 低     | 7. `name_none_lang.py` 内联                            | 减少一个文件      | 低       | 无                           |
+| 低     | 8. `nmpa_datasearch.py` 拆分                           | 可维护性提升      | 高       | 需大量 import 调整           |
+| 低     | 9. 清洗 Worker category 更新策略统一                   | 行为一致性        | 低       | 低                           |
+| 低     | 10. `load_config` docstring 补全                       | 文档完整性        | 低       | 无                           |
 
 ---
 
 ## 附录：文件清单与行数统计
 
-| 文件 | 行数 | 主要内容 |
-|------|------|---------|
-| `main.py` | 36 | 应用编排入口 |
-| `config.ini` | 436 | 全量配置 |
-| `workers/__init__.py` | 69 | Worker 注册与延迟导入 |
-| `workers/1_cde/run.py` | 921 | CDE 数据收集（最大 Worker） |
-| `workers/2_cde_trial/run.py` | 352 | CDE 临床试验收集 |
-| `workers/3_normalize_name/run.py` | 210 | 名称规范化 |
-| `workers/4_cn_eng_mixed_cleansing/run.py` | 205 | 中英混合清洗 |
-| `workers/5_cn_pure_cleansing/run.py` | 200 | 纯中文清洗 |
-| `workers/6_eng_pure_cleansing/run.py` | 198 | 纯英文清洗 |
-| `workers/7_none_lang_cleansing/run.py` | 198 | 无语言清洗 |
-| `workers/8_group_merge/run.py` | 150 | 分组聚合 |
-| `workers/9_cn_match_nmpa/run.py` | 327 | NMPA 浏览器匹配 |
-| `workers/10_cn_match/run.py` | 238 | aliases 精确匹配 |
-| `utils/name_cn_eng_mixed.py` | 662 | 中英混合清洗规则 |
-| `utils/name_cn_pure.py` | 276 | 纯中文清洗规则 |
-| `utils/name_eng_pure.py` | 387 | 纯英文清洗规则 |
-| `utils/name_none_lang.py` | 28 | 无语言清洗（空实现） |
-| `utils/cn_match_alias.py` | 61 | aliases 匹配辅助 |
-| `utils/nmpa_datasearch.py` | 1461 | NMPA 浏览器交互与匹配 |
-| **合计** | **~5,515** | |
+| 文件                                      | 行数       | 主要内容                    |
+| ----------------------------------------- | ---------- | --------------------------- |
+| `main.py`                                 | 36         | 应用编排入口                |
+| `config.ini`                              | 436        | 全量配置                    |
+| `workers/__init__.py`                     | 69         | Worker 注册与延迟导入       |
+| `workers/1_cde/run.py`                    | 921        | CDE 数据收集（最大 Worker） |
+| `workers/2_cde_trial/run.py`              | 352        | CDE 临床试验收集            |
+| `workers/3_normalize_name/run.py`         | 210        | 名称规范化                  |
+| `workers/4_cn_eng_mixed_cleansing/run.py` | 205        | 中英混合清洗                |
+| `workers/5_cn_pure_cleansing/run.py`      | 200        | 纯中文清洗                  |
+| `workers/6_eng_pure_cleansing/run.py`     | 198        | 纯英文清洗                  |
+| `workers/7_none_lang_cleansing/run.py`    | 198        | 无语言清洗                  |
+| `workers/8_group_merge/run.py`            | 150        | 分组聚合                    |
+| `workers/9_cn_match_nmpa/run.py`          | 327        | NMPA 浏览器匹配             |
+| `workers/10_cn_match/run.py`              | 238        | aliases 精确匹配            |
+| `workers/11_clean_cde/run.py`             | —          | CDE 数据清理                |
+| `workers/12_clean_cde_trial/run.py`       | —          | CDE 临床试验数据清理        |
+| `utils/name_cn_eng_mixed.py`              | 662        | 中英混合清洗规则            |
+| `utils/name_cn_pure.py`                   | 276        | 纯中文清洗规则              |
+| `utils/name_eng_pure.py`                  | 387        | 纯英文清洗规则              |
+| `utils/name_none_lang.py`                 | 28         | 无语言清洗（空实现）        |
+| `utils/cn_match_alias.py`                 | 61         | aliases 匹配辅助            |
+| `utils/nmpa_datasearch.py`                | 1461       | NMPA 浏览器交互与匹配       |
+| **合计**                                  | **~5,515** |                             |

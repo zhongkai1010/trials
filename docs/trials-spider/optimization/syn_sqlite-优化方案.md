@@ -53,7 +53,7 @@ Web MySQL ──分页读取──→ 按 sync_guid 检查 SQLite 已存在 ─�
 
 ### 设计特点
 - 所有 Worker 统一使用 `sync_worker.py` 的 `run_mysql_sqlite_table_sync`（遵循优化建议，从一开始就采用统一编排模式）
-- 批量写入失败时逐条回退，避免单条脏数据导致整批丢失
+- 批量写入失败时记录日志并跳过该批
 - 使用 `INSERT OR IGNORE` 依赖目标表唯一约束去重
 
 ---
@@ -107,26 +107,21 @@ Web MySQL ──分页读取──→ 按 sync_guid 检查 SQLite 已存在 ─�
 ## 第三部分：需求与技术方案
 ### 核心需求
 1. 将 Web MySQL 数据按 `sync_guid` 去重同步至各业务 SQLite
-2. 支持批量写入失败时逐条回退
+2. 支持批量写入失败时记录日志并跳过
 3. 遵循 `trials-spider` Worker 开发规范（BaseWorker、Config dataclass、step 编排）
 4. 10 个 Worker 覆盖所有业务领域
 
 ### 已实现方案
 
-#### 1. 批量写入 + 逐条回退
+#### 1. 批量写入 + 异常日志跳过
 `utils/sync.py` 的 `_insert_rows_with_fallback()`：
 ```python
 try:
     inserted = insert_rows_ignore(sqlite_conn, target_table, common_cols, rows)
     return inserted, 0
 except Exception as exc:
-    # 逐条回退：确保仅脏数据丢失而非整批
-    for row in rows:
-        try:
-            insert_rows_ignore(sqlite_conn, target_table, common_cols, [row])
-            inserted += 1
-        except Exception:
-            errors += 1
+    logger.warning("  批次写入失败，跳过该批: %s", exc)
+    return 0, len(rows)
 ```
 
 #### 2. 安全标识符校验
@@ -170,6 +165,6 @@ except Exception as exc:
 |---------|-----------|-------------------|
 | Worker 编排 | 1/2/3 内联，4~10 复用 sync_worker | 全部统一使用 sync_worker |
 | SQL 安全 | 后补 `_safe_identifier` | 从始至终使用 |
-| 批量回退 | 后补 `_insert_rows_with_fallback` | 从一开始就有 |
+| 异常跳过 | 后补 `_insert_rows_with_fallback` | 从一开始就有 |
 | Config 模式 | 各自手动解析 | 统一的 Config dataclass 模式 |
 | 目标库创建 | 无 | 自动创建目标目录 |

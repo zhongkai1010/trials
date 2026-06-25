@@ -160,7 +160,7 @@ main.py（应用编排）
 |---|------|---------|---------|------|
 | H1 | **Worker 1/2/3 内联重复逻辑，未复用 sync_worker** | [1_syn_region/run.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/workers/1_syn_region/run.py)、[2_syn_cfdi/run.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/workers/2_syn_cfdi/run.py)、[3_syn_cde/run.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/workers/3_syn_cde/run.py) | 公共能力复用 `utils/` 纯函数 | Worker 1/2/3 自行实现了 `_check_table_mappings` 和 `_log_table_check`，与 `sync_worker.py` 中的 `check_table_mappings` / `log_table_check` 功能完全相同 |
 | H2 | **thread_count 配置未使用** | 所有 Worker 的 `load_config()` | 多线程应使用 `split_task_ranges` + `run_thread_pool` | 所有 Worker 都读取了 `thread_count` 配置并存入 Config，但 `_execute_steps` 中从未使用多线程，同步逻辑为单线程串行 |
-| H3 | **sync_one_table 每批都新建 MySQL 事务但无逐条回退** | [utils/sync.py:91-128](file:///d:/projects/trials/trials-spider/apps/syn_mysql/utils/sync.py#L91) | 批量写入：分批提交 + 逐条回退 | ✅ 已修复：批量 `INSERT IGNORE` 失败后逐条回退，单条失败计入 error |
+| H3 | **sync_one_table 每批都新建 MySQL 事务但无异常保护** | [utils/sync.py:91-128](file:///d:/projects/trials/trials-spider/apps/syn_mysql/utils/sync.py#L91) | 批量写入：分批提交，异常跳过 | ✅ 已修复：批量 `INSERT IGNORE` 失败后记录日志并跳过该批 |
 | H4 | **main.py 未使用 run_standard_pipeline** | [main.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/main.py) | 应用 main.py 编排应使用标准管道 | 自行编排 Worker 列表，与 `common/runner.py` 提供的 `run_standard_pipeline` 重复 |
 | H5 | **Worker 1/2/3 重复定义 `_TableCheckResult`** | 1_syn_region、2_syn_cfdi、3_syn_cde | 不引入重复数据结构 | 三个文件各自定义了完全相同的 `_TableCheckResult` dataclass，而 `sync_worker.py` 已有 `TableCheckResult` |
 
@@ -181,7 +181,7 @@ main.py（应用编排）
 
 | # | 问题 | 涉及文件 | 规范要求 | 现状 |
 |---|------|---------|---------|------|
-| L1 | **函数排序未遵循自底向上** | [utils/mysql.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/utils/mysql.py) | 被调用的底层函数放上方，公共函数放文件底部 | `connect_web_mysql`（公共）在顶部，`insert_rows`（底层）在底部，但整体排序较随意 |
+| L1 | **函数排序未遵循自顶向下** | [utils/mysql.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/utils/mysql.py) | 公共函数放文件最上方，被调用的私有函数按调用顺序向下排列 | `connect_web_mysql`（公共）在顶部，`insert_rows`（底层）在底部，但整体排序较随意 |
 | L2 | **部分 docstring 不完整** | [utils/mysql.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/utils/mysql.py) 多处函数 | 每个 public 方法必须加完整 docstring（含 Args/Returns） | `connect_web_mysql`、`load_columns`、`build_common_columns`、`exists_one`、`insert_row` 等缺少 Args/Returns |
 | L3 | **`TABLE_MAPPING` 类型别名重复定义** | 1_syn_region、2_syn_cfdi、3_syn_cde 各自定义 | 公共类型应集中定义 | 三个文件各自 `TABLE_MAPPING = tuple[str, str]`，而 `sync_worker.py` 已导出 |
 | L4 | **constants.py 仅一个常量** | [constants.py](file:///d:/projects/trials/trials-spider/apps/syn_mysql/constants.py) | — | `APP_NAME` 未被任何文件引用（main.py 直接硬编码），该文件可删除或补充实际使用的常量 |
@@ -306,32 +306,21 @@ def load_web_mysql_config(config: ConfigParser) -> WebMySqlConfig:
 
 **收益：** 消除 10 个 Worker 中约 200 行重复的配置加载代码。
 
-#### 3. sync_one_table 增加逐条回退机制
+#### 3. sync_one_table 增加异常日志跳过
 
-**现状：** 批量 INSERT IGNORE 失败时整批 rollback，无逐条重试。✅ **已修复**：已新增 `_insert_rows_with_fallback()`，批量写入失败后对当前待插入行逐条重试，只有真实失败的单条计入 `error`。
+**现状：** 批量 INSERT IGNORE 失败时整批 rollback。✅ **已修复**：批量写入失败后记录日志并跳过该批。
 
-**方案：** 在 `sync_one_table` 的写入阶段增加 try/except + 逐条回退：
+**方案：** 在 `sync_one_table` 的写入阶段增加 try/except + 异常日志跳过：
 
 ```python
 try:
     inserted = insert_rows_ignore(mcur, target_table, col_list, common_cols, to_insert)
-except Exception:
-    mysql_conn.rollback()
-    # 逐条回退：确保仅脏数据丢失
-    mysql_conn.begin()
-    mcur = mysql_conn.cursor()
-    inserted = 0
-    for r in to_insert:
-        try:
-            insert_row(mcur, target_table, col_list, common_cols, r)
-            inserted += 1
-        except Exception:
-            stats["error"] += 1
-    mcur.close()
-    mysql_conn.commit()
+except Exception as exc:
+    logger.warning("  批次写入失败，跳过该批: %s", exc)
+    stats["error"] += len(to_insert)
 ```
 
-**收益：** 单条脏数据不会导致整批 1000 行丢失。
+**收益：** 异常批次被记录日志并计入错误统计，不影响后续批次继续同步。
 
 #### 4. 修复 main.py 双层配置加载
 
@@ -499,7 +488,7 @@ enabled = self.config.getboolean(sec, "enabled", fallback=True)
 |------|------|-----------|------|
 | **阶段一** | 统一 Worker 1/2/3 使用 sync_worker（H1 + H5） | 0.5 天 | 待处理 |
 | **阶段二** | 提取 MySQL 配置加载公共函数（H2 相关） | 0.5 天 | 待处理 |
-| **阶段三** | sync_one_table 增加逐条回退（H3） | 0.5 天 | ✅ 已完成 |
+| **阶段三** | sync_one_table 增加异常日志跳过（H3） | 0.5 天 | ✅ 已完成 |
 | **阶段四** | 修复 main.py 双层配置加载（H4） | 0.5 天 | 待处理 |
 | **阶段五** | 补充中文注释 + 修复 config name + fallback（M1/M9/M10） | 0.5 天 | 待处理 |
 | **阶段六** | 性能优化：去重查询策略 + keyset 分页 + TRUNCATE（M4/M6/M8） | 1 天 | 待处理（总结 P5 中 syn_mysql 部分未实施） |

@@ -11,16 +11,16 @@
 
 本项目负责从 CDE、ChiCTR 两个临床试验数据源收集伦理委员会名称，经过规范化、语言分类清洗、分组聚合后写入标准伦理委员会表，再与机构库做匹配关联。
 
-**整体处理流水线（10 个 Worker 顺序执行）：**
+**整体处理流水线（12 个 Worker 顺序执行）：**
 
 ```
-数据采集          规范化           分类清洗                      聚合          匹配
-┌──────┐      ┌──────────┐   ┌─────────────────┐      ┌──────────┐   ┌──────────────┐
-│1_cde │──┐   │3_normalize│   │4_cn_eng_mixed   │      │8_group   │   │9_match_inst  │
-└──────┘  ├──▶│  _name    │──▶│5_cn_pure        │──▶──▶│  _merge  │──▶│10_match_ethic│
-┌──────┐  │   └──────────┘   │6_eng_pure       │      └──────────┘   └──────────────┘
-│2_chictr│─┘                  │7_none_lang      │
-└──────┘                     └─────────────────┘
+数据采集          规范化           分类清洗                      聚合          匹配            清理            清理
+┌──────┐      ┌──────────┐   ┌─────────────────┐      ┌──────────┐   ┌──────────────┐   ┌────────────────┐
+│1_cde │──┐   │3_normalize│   │4_cn_eng_mixed   │      │8_group   │   │9_match_inst  │   │11_clean_cde    │   │11_clean_cde    │
+└──────┘  ├──▶│  _name    │──▶│5_cn_pure        │──▶──▶│  _merge  │──▶│10_match_ethic│──▶│  _trial        │──▶│  _trial        │
+┌──────┐  │   └──────────┘   │6_eng_pure       │      └──────────┘   └──────────────┘   │12_clean_chictr │
+│2_chictr│─┘                  │7_none_lang      │                                         │12_clean_chictr │                                         └────────────────┘
+└──────┘                     └─────────────────┘                                         └────────────────┘
 ```
 
 ### 1.2 main.py 编排逻辑
@@ -37,22 +37,24 @@ _WORKER_CLASSES = [
     GroupMergeWorker,          # 8. 分组聚合
     MatchInstitutionWorker,    # 9. 匹配机构
     MatchEthicWorker,          # 10. 伦理委员会间匹配
+    CleanCdeTrialWorker,       # 11. 清理 CDE 试验数据
+    CleanChictrWorker,         # 12. 清理 ChiCTR 数据
 ]
 ```
 
 使用 `run_standard_pipeline` 标准管道执行：配置加载 → 日志初始化 → 数据库初始化 → 依次执行各 Worker。每个 Worker 通过 `config.ini` 中的 `enabled` 字段控制是否执行。
 
-**注意**：`main.py` 的 `_WORKER_CLASSES` 列表缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`，但 `workers/__init__.py` 已注册，说明后两个 Worker 是后续新增的。✅ **已修复**：`_WORKER_CLASSES` 和 imports 已补充 `MatchInstitutionWorker` / `MatchEthicWorker`，docstring 更新为"10 个 Worker"。
+**注意**：`main.py` 的 `_WORKER_CLASSES` 列表缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`，但 `workers/__init__.py` 已注册，说明后两个 Worker 是后续新增的。✅ **已修复**：`_WORKER_CLASSES` 和 imports 已补充 `MatchInstitutionWorker` / `MatchEthicWorker`，docstring 更新为"12 个 Worker"。
 
 ### 1.3 config.ini 配置结构
 
-| 节点 | 用途 | 关键配置项 |
-|------|------|-----------|
-| `[main]` | 应用元信息 | name, prefix |
-| `[log]` | 日志配置 | level, log_dir, log_filename, console, file, append_mode, colorize |
-| `[database]` | 主数据库 | database_path, create_if_not_exists, use_wal_mode, busy_timeout_ms |
-| `[ethic]` | 数据源路径 | cde_trial_db_path, ctr_db_path |
-| `[cde]` ~ `[match_ethic]` | 各 Worker 配置 | name, enabled, log_filename, thread_count, 特有字段 |
+| 节点                       | 用途           | 关键配置项                                                         |
+| -------------------------- | -------------- | ------------------------------------------------------------------ |
+| `[main]`                   | 应用元信息     | name, prefix                                                       |
+| `[log]`                    | 日志配置       | level, log_dir, log_filename, console, file, append_mode, colorize |
+| `[database]`               | 主数据库       | database_path, create_if_not_exists, use_wal_mode, busy_timeout_ms |
+| `[ethic]`                  | 数据源路径     | cde_trial_db_path, ctr_db_path                                     |
+| `[cde]` ~ `[clean_chictr]` | 各 Worker 配置 | name, enabled, log_filename, thread_count, 特有字段                |
 
 ### 1.4 各 Worker 职责与数据流
 
@@ -116,6 +118,18 @@ _WORKER_CLASSES = [
 - **多线程**：20 线程，每线程独立读写
 - **写入方式**：`batch_update_clean_name_and_set_manual`
 
+#### Worker 11: CleanCdeTrialWorker（清理 CDE 试验数据）
+
+- **数据流**：`trials_ethic_committee_approval`（source=CDE）→ 更新 `clean_name`
+- **职责**：对 CDE 来源的伦理委员会记录做后处理清理
+- **处理流程**：加载配置 → 统计 CDE 来源记录 → 获取 ID 列表 → 分片 → 多线程清理 → 汇总
+
+#### Worker 12: CleanChictrWorker（清理 ChiCTR 数据）
+
+- **数据流**：`trials_ethic_committee_approval`（source=ChiCTR）→ 更新 `clean_name`
+- **职责**：对 ChiCTR 来源的伦理委员会记录做后处理清理
+- **处理流程**：加载配置 → 统计 ChiCTR 来源记录 → 获取 ID 列表 → 分片 → 多线程清理 → 汇总
+
 ### 1.5 utils/ 工具模块分析
 
 #### name_cn_pure.py（纯中文清洗，643 行）
@@ -152,70 +166,70 @@ _WORKER_CLASSES = [
 
 #### ✅ 已符合规范的方面
 
-| 检查项 | 状态 | 说明 |
-|--------|------|------|
-| 继承 BaseWorker | ✅ | 所有 Worker 均继承 `BaseWorker` |
-| Config dataclass | ✅ | 每个 Worker 均有对应 `@dataclass` Config，继承 `DatabaseConfig` |
-| 无 `def run()` 兼容入口 | ✅ | 无旧式兼容入口 |
-| 无独立 `task.py` | ✅ | 所有 Worker 逻辑均在 `run.py` |
-| 无 `_Holder` 间接提交 | ✅ | 均使用 `XxxWorker._process_range` 直接提交 |
-| 无 `apps/*/database/` | ✅ | 全部使用 `database.repositories` |
-| 步骤编排 `with self.step(n, desc)` | ✅ | 所有 Worker 均使用 `self.step` 编排 |
-| 多线程 `split_task_ranges` + `run_thread_pool` + `@staticmethod` | ✅ | 多线程 Worker 均遵循此模式 |
-| SECTION 命名 | ✅ | 与 `config.ini` 节点一致 |
-| `workers/__init__.py` 注册 | ✅ | 完整注册，含 `__all__` |
-| Worker `__init__.py` 导出 | ✅ | 每个 Worker 子包均导出 Worker 和 Config |
-| 无中间基类 | ✅ | 未引入 `CategoryCleansingWorker` 等中间基类 |
+| 检查项                                                           | 状态 | 说明                                                            |
+| ---------------------------------------------------------------- | ---- | --------------------------------------------------------------- |
+| 继承 BaseWorker                                                  | ✅   | 所有 Worker 均继承 `BaseWorker`                                 |
+| Config dataclass                                                 | ✅   | 每个 Worker 均有对应 `@dataclass` Config，继承 `DatabaseConfig` |
+| 无 `def run()` 兼容入口                                          | ✅   | 无旧式兼容入口                                                  |
+| 无独立 `task.py`                                                 | ✅   | 所有 Worker 逻辑均在 `run.py`                                   |
+| 无 `_Holder` 间接提交                                            | ✅   | 均使用 `XxxWorker._process_range` 直接提交                      |
+| 无 `apps/*/database/`                                            | ✅   | 全部使用 `database.repositories`                                |
+| 步骤编排 `with self.step(n, desc)`                               | ✅   | 所有 Worker 均使用 `self.step` 编排                             |
+| 多线程 `split_task_ranges` + `run_thread_pool` + `@staticmethod` | ✅   | 多线程 Worker 均遵循此模式                                      |
+| SECTION 命名                                                     | ✅   | 与 `config.ini` 节点一致                                        |
+| `workers/__init__.py` 注册                                       | ✅   | 完整注册，含 `__all__`                                          |
+| Worker `__init__.py` 导出                                        | ✅   | 每个 Worker 子包均导出 Worker 和 Config                         |
+| 无中间基类                                                       | ✅   | 未引入 `CategoryCleansingWorker` 等中间基类                     |
 
 #### ❌ 不符合规范的方面
 
-| # | 检查项 | 严重度 | 涉及 Worker | 问题描述 |
-|---|--------|--------|-------------|----------|
-| 1 | main.py 缺少新增 Worker | 🔴高 | main.py | `_WORKER_CLASSES` 列表缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`，导致通过 `main.py` 运行时后两个 Worker 不会执行 ✅ 已修复 |
-| 2 | 批量写入缺少分批提交+逐条回退 | 🔴高 | 1_cde, 2_chictr, 3_normalize, 4~7_cleansing, 8_group_merge, 9_match_institution, 10_match_ethic | 所有 Worker 的批量写入均直接调用 `repo.batch_xxx(records)` 一次性提交，未实现分批提交+逐条回退的安全模式。单批异常会导致整批数据丢失 |
-| 3 | `_split_items` 重复定义 | 🟡中 | 3_normalize, 4~7_cleansing, 9_match_institution, 10_match_ethic | 同一函数 `_split_items` 在 6 个 Worker 的 `run.py` 中重复定义，完全相同 |
-| 4 | run.py 中 if/for 缺少单行中文注释 | 🟡中 | 1_cde, 2_chictr | `_process_range` 中的 `if not name:`、`for row in rows:` 等关键判断缺少业务意图注释 |
-| 5 | 函数排序不符合自底向上规范 | 🟡中 | 1_cde, 2_chictr | `load_config`（高层）在 `_execute_steps`（更高层）之前，但 `_process_range`（底层）在 `_run_thread_fetch`（中层）之后，整体排序混乱 |
-| 6 | 残留的 `# endregion` / `# region` 标记 | 🟡中 | 2_chictr | `_process_ethic_range` 方法中有孤立的 `# endregion` 和 `# region 3. 提交并统计`、`# region 4. 关闭进度条`，与实际代码结构不匹配 |
-| 7 | utils 函数命名不符合私有前缀规范 | 🟡中 | name_cn_pure.py | `remove_all_spaces`、`normalize_special_symbols`、`truncate_before_clinical_trial_center`、`apply_separator_center`、`apply_separator_hospital`、`remove_repeated_hospital_suffix`、`normalize_duplicate_hospital_token`、`truncate_at_first_parenthesis` 等函数无 `_` 前缀，但仅供 `clean_cn_pure_name` 内部调用，应为私有函数 |
-| 8 | utils 函数排序不符合自底向上规范 | 🟡中 | name_cn_pure.py, name_cn_eng_mixed.py | 公共函数 `clean_cn_pure_name` / `clean_cn_eng_mixed_name` 不在文件最底部，部分辅助函数排在其后 |
-| 9 | `load_config` 返回类型标注为 `Any` | 🟢低 | 所有 Worker | `load_config()` 返回类型标注为 `Any`，应标注为具体 Config 类型 |
-| 10 | NormalizeNameWorker 使用 `init_db` + `get_session_local` | 🟢低 | 3_normalize | 与其他 Worker 的 `session_scope` 模式不一致，混用两种数据库会话管理方式 |
-| 11 | Worker 4~7 混用 `init_db` + `get_session_local` + `session_scope` | 🟢低 | 4~7_cleansing | 统计和获取 ID 时用 `get_session_local()`，处理时用 `session_scope(cfg)`，两种会话管理混用 |
+| #   | 检查项                                                            | 严重度 | 涉及 Worker                                                                                     | 问题描述                                                                                                                                                                                                                                                                                                                        |
+| --- | ----------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | main.py 缺少新增 Worker                                           | 🔴高   | main.py                                                                                         | `_WORKER_CLASSES` 列表缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`，导致通过 `main.py` 运行时后两个 Worker 不会执行 ✅ 已修复                                                                                                                                                                                            |
+| 2   | 批量写入缺少分批提交，异常跳过                                    | 🔴高   | 1_cde, 2_chictr, 3_normalize, 4~7_cleansing, 8_group_merge, 9_match_institution, 10_match_ethic | 所有 Worker 的批量写入均直接调用 `repo.batch_xxx(records)` 一次性提交，未实现分批提交+异常记录日志并跳过的安全模式。单批异常会导致整批数据丢失                                                                                                                                                                                  |
+| 3   | `_split_items` 重复定义                                           | 🟡中   | 3_normalize, 4~7_cleansing, 9_match_institution, 10_match_ethic                                 | 同一函数 `_split_items` 在 6 个 Worker 的 `run.py` 中重复定义，完全相同                                                                                                                                                                                                                                                         |
+| 4   | run.py 中 if/for 缺少单行中文注释                                 | 🟡中   | 1_cde, 2_chictr                                                                                 | `_process_range` 中的 `if not name:`、`for row in rows:` 等关键判断缺少业务意图注释                                                                                                                                                                                                                                             |
+| 5   | 函数排序不符合自顶向下规范                                        | 🟡中   | 1_cde, 2_chictr                                                                                 | `load_config`（高层）在 `_execute_steps`（更高层）之前，但 `_process_range`（底层）在 `_run_thread_fetch`（中层）之后，整体排序混乱                                                                                                                                                                                             |
+| 6   | 残留的 `# endregion` / `# region` 标记                            | 🟡中   | 2_chictr                                                                                        | `_process_ethic_range` 方法中有孤立的 `# endregion` 和 `# region 3. 提交并统计`、`# region 4. 关闭进度条`，与实际代码结构不匹配                                                                                                                                                                                                 |
+| 7   | utils 函数命名不符合私有前缀规范                                  | 🟡中   | name_cn_pure.py                                                                                 | `remove_all_spaces`、`normalize_special_symbols`、`truncate_before_clinical_trial_center`、`apply_separator_center`、`apply_separator_hospital`、`remove_repeated_hospital_suffix`、`normalize_duplicate_hospital_token`、`truncate_at_first_parenthesis` 等函数无 `_` 前缀，但仅供 `clean_cn_pure_name` 内部调用，应为私有函数 |
+| 8   | utils 函数排序不符合自顶向下规范                                  | 🟡中   | name_cn_pure.py, name_cn_eng_mixed.py                                                           | 公共函数 `clean_cn_pure_name` / `clean_cn_eng_mixed_name` 不在文件最顶部，部分辅助函数排在其前                                                                                                                                                                                                                                  |
+| 9   | `load_config` 返回类型标注为 `Any`                                | 🟢低   | 所有 Worker                                                                                     | `load_config()` 返回类型标注为 `Any`，应标注为具体 Config 类型                                                                                                                                                                                                                                                                  |
+| 10  | NormalizeNameWorker 使用 `init_db` + `get_session_local`          | 🟢低   | 3_normalize                                                                                     | 与其他 Worker 的 `session_scope` 模式不一致，混用两种数据库会话管理方式                                                                                                                                                                                                                                                         |
+| 11  | Worker 4~7 混用 `init_db` + `get_session_local` + `session_scope` | 🟢低   | 4~7_cleansing                                                                                   | 统计和获取 ID 时用 `get_session_local()`，处理时用 `session_scope(cfg)`，两种会话管理混用                                                                                                                                                                                                                                       |
 
 ### 2.2 代码缺陷与潜在问题
 
 #### 🔴 高优先级
 
-| # | 问题 | 涉及文件 | 详细描述 |
-|---|------|----------|----------|
-| P1 | main.py 未注册新增 Worker | [main.py](file:///d:/projects/trials/trials-spider/apps/ethic/main.py) | `_WORKER_CLASSES` 列表仅含 8 个 Worker，缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`。通过 `python main.py` 运行时，Worker 9 和 10 不会执行 ✅ 已修复 |
-| P2 | 批量写入无容错保护 | 所有 Worker 的 `_process_range` | 当 `repo.batch_upsert_approvals(records)` 或 `repo.batch_update_clean_name_and_category(updates)` 抛出异常时，整批数据全部丢失。规范要求分批提交+逐条回退 |
-| P3 | ChictrEthicWorker `_process_ethic_range` 和 `_process_detail_range` 高度重复 | [2_chictr/run.py](file:///d:/projects/trials/trials-spider/apps/ethic/workers/2_chictr/run.py) | 两个方法的核心逻辑几乎完全相同（读行 → 构建记录 → 批量写入），仅字段映射略有差异。重复代码增加维护成本 |
-| P4 | CdeEthicWorker `_process_range` 中 `records` 列表在异常后仍会提交 | [1_cde/run.py:144-179](file:///d:/projects/trials/trials-spider/apps/ethic/workers/1_cde/run.py#L144-L179) | `for row in rows` 循环中，单条异常被 catch 后 `stats["error"]` 增加，但 `records` 列表可能包含部分已构建的记录。如果后续 `batch_upsert_approvals` 也失败，这些部分记录的状态不确定 |
+| #   | 问题                                                                         | 涉及文件                                                                                                   | 详细描述                                                                                                                                                                           |
+| --- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1  | main.py 未注册新增 Worker                                                    | [main.py](file:///d:/projects/trials/trials-spider/apps/ethic/main.py)                                     | `_WORKER_CLASSES` 列表仅含 8 个 Worker，缺少 `MatchInstitutionWorker` 和 `MatchEthicWorker`。通过 `python main.py` 运行时，Worker 9 和 10 不会执行 ✅ 已修复                       |
+| P2  | 批量写入无容错保护                                                           | 所有 Worker 的 `_process_range`                                                                            | 当 `repo.batch_upsert_approvals(records)` 或 `repo.batch_update_clean_name_and_category(updates)` 抛出异常时，整批数据全部丢失。规范要求分批提交，异常记录日志并跳过               |
+| P3  | ChictrEthicWorker `_process_ethic_range` 和 `_process_detail_range` 高度重复 | [2_chictr/run.py](file:///d:/projects/trials/trials-spider/apps/ethic/workers/2_chictr/run.py)             | 两个方法的核心逻辑几乎完全相同（读行 → 构建记录 → 批量写入），仅字段映射略有差异。重复代码增加维护成本                                                                             |
+| P4  | CdeEthicWorker `_process_range` 中 `records` 列表在异常后仍会提交            | [1_cde/run.py:144-179](file:///d:/projects/trials/trials-spider/apps/ethic/workers/1_cde/run.py#L144-L179) | `for row in rows` 循环中，单条异常被 catch 后 `stats["error"]` 增加，但 `records` 列表可能包含部分已构建的记录。如果后续 `batch_upsert_approvals` 也失败，这些部分记录的状态不确定 |
 
 #### 🟡 中优先级
 
-| # | 问题 | 涉及文件 | 详细描述 |
-|---|------|----------|----------|
-| P5 | `_split_items` 在 6 个文件中重复定义 | 3_normalize, 4~7_cleansing, 9_match_institution, 10_match_ethic | 完全相同的函数，应提取到公共位置 |
-| P6 | Worker 3~7 的 `_process_range` 结构高度相似 | 3_normalize, 4~7_cleansing | 五个 Worker 的 `_process_range` 方法结构几乎相同：获取 ID → 读取行 → 清洗 → 收集更新 → 批量写入。仅清洗函数和 category 不同 |
-| P7 | `name_cn_pure.py` 公共函数未加 `_` 前缀 | [name_cn_pure.py](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_pure.py) | `remove_all_spaces`、`normalize_special_symbols` 等 8 个函数仅供 `clean_cn_pure_name` 内部调用，按规范应加 `_` 前缀 |
-| P8 | `name_cn_pure.py` 中 `_ETHIC_SUFFIXES` 有重复项 | [name_cn_pure.py:100](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_pure.py#L100) | `"伦理道德专门委员会"` 在第 79 行和第 100 行重复出现 |
-| P9 | `name_cn_pure.py` 中 `_ETHIC_SUFFIXES` 有无效项 | [name_cn_pure.py:21](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_pure.py#L21) | 首条 `"药物临床试验药物临床试验临床科研及新技术临床科研"` 明显是拼接错误，不可能匹配任何正常名称 |
-| P10 | `name_cn_eng_mixed.py` 清洗入口注释重复 | [name_cn_eng_mixed.py:760-778](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_eng_mixed.py#L760-L778) | `clean_cn_eng_mixed_name` 中多处注释 `# 括号外按锚点截断，处理孤括号与逗号` 重复出现 3 次，但实际操作不同（截断、去孤括号、逗号），注释应分别描述 |
-| P11 | `name_cn_eng_mixed.py` 中 `_ETHIC_NOISE_SUFFIXES` 有重复项 | [name_cn_eng_mixed.py:112-119](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_eng_mixed.py#L112-L119) | `"药物(器械)临床试验伦理委员会"` 在第 112 行和第 119 行重复 |
-| P12 | Worker 9 `MatchInstitutionWorker._process_range` 返回类型与 `aggregate_thread_results` 不兼容 | [9_match_institution/run.py:255](file:///d:/projects/trials/trials-spider/apps/ethic/workers/9_match_institution/run.py#L255) | 返回 `{"matches": [...], "skipped": N, "error": N, "inserted": 0}`，但 `aggregate_thread_results` 期望 `{"inserted", "skipped", "error"}`。虽然 Worker 9 手动汇总了结果，但 `inserted` 始终为 0，语义上 `matches` 才是"命中数" |
-| P13 | Worker 9 多线程匹配后统一写入，存在并发写入风险 | [9_match_institution/run.py:130-152](file:///d:/projects/trials/trials-spider/apps/ethic/workers/9_match_institution/run.py#L130-L152) | 多线程收集匹配结果后，在主线程统一调用 `apply_institution_matches_with_merge`。虽然避免了并发写入，但如果匹配结果量大，单次写入可能超时或锁表 |
+| #   | 问题                                                                                          | 涉及文件                                                                                                                               | 详细描述                                                                                                                                                                                                                       |
+| --- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P5  | `_split_items` 在 6 个文件中重复定义                                                          | 3_normalize, 4~7_cleansing, 9_match_institution, 10_match_ethic                                                                        | 完全相同的函数，应提取到公共位置                                                                                                                                                                                               |
+| P6  | Worker 3~7 的 `_process_range` 结构高度相似                                                   | 3_normalize, 4~7_cleansing                                                                                                             | 五个 Worker 的 `_process_range` 方法结构几乎相同：获取 ID → 读取行 → 清洗 → 收集更新 → 批量写入。仅清洗函数和 category 不同                                                                                                    |
+| P7  | `name_cn_pure.py` 公共函数未加 `_` 前缀                                                       | [name_cn_pure.py](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_pure.py)                                           | `remove_all_spaces`、`normalize_special_symbols` 等 8 个函数仅供 `clean_cn_pure_name` 内部调用，按规范应加 `_` 前缀                                                                                                            |
+| P8  | `name_cn_pure.py` 中 `_ETHIC_SUFFIXES` 有重复项                                               | [name_cn_pure.py:100](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_pure.py#L100)                                  | `"伦理道德专门委员会"` 在第 79 行和第 100 行重复出现                                                                                                                                                                           |
+| P9  | `name_cn_pure.py` 中 `_ETHIC_SUFFIXES` 有无效项                                               | [name_cn_pure.py:21](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_pure.py#L21)                                    | 首条 `"药物临床试验药物临床试验临床科研及新技术临床科研"` 明显是拼接错误，不可能匹配任何正常名称                                                                                                                               |
+| P10 | `name_cn_eng_mixed.py` 清洗入口注释重复                                                       | [name_cn_eng_mixed.py:760-778](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_eng_mixed.py#L760-L778)               | `clean_cn_eng_mixed_name` 中多处注释 `# 括号外按锚点截断，处理孤括号与逗号` 重复出现 3 次，但实际操作不同（截断、去孤括号、逗号），注释应分别描述                                                                              |
+| P11 | `name_cn_eng_mixed.py` 中 `_ETHIC_NOISE_SUFFIXES` 有重复项                                    | [name_cn_eng_mixed.py:112-119](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_eng_mixed.py#L112-L119)               | `"药物(器械)临床试验伦理委员会"` 在第 112 行和第 119 行重复                                                                                                                                                                    |
+| P12 | Worker 9 `MatchInstitutionWorker._process_range` 返回类型与 `aggregate_thread_results` 不兼容 | [9_match_institution/run.py:255](file:///d:/projects/trials/trials-spider/apps/ethic/workers/9_match_institution/run.py#L255)          | 返回 `{"matches": [...], "skipped": N, "error": N, "inserted": 0}`，但 `aggregate_thread_results` 期望 `{"inserted", "skipped", "error"}`。虽然 Worker 9 手动汇总了结果，但 `inserted` 始终为 0，语义上 `matches` 才是"命中数" |
+| P13 | Worker 9 多线程匹配后统一写入，存在并发写入风险                                               | [9_match_institution/run.py:130-152](file:///d:/projects/trials/trials-spider/apps/ethic/workers/9_match_institution/run.py#L130-L152) | 多线程收集匹配结果后，在主线程统一调用 `apply_institution_matches_with_merge`。虽然避免了并发写入，但如果匹配结果量大，单次写入可能超时或锁表                                                                                  |
 
 #### 🟢 低优先级
 
-| # | 问题 | 涉及文件 | 详细描述 |
-|---|------|----------|----------|
-| P14 | `load_config` 返回类型为 `Any` | 所有 Worker | 应标注为具体 Config 类型（如 `CdeEthicConfig`），提升类型安全性 |
-| P15 | Worker 3~7 混用 `init_db` + `get_session_local` 与 `session_scope` | 3_normalize, 4~7_cleansing | 统计/获取 ID 时用 `init_db(cfg)` + `get_session_local()()`，处理时用 `session_scope(cfg)`，应统一为 `session_scope` |
-| P16 | `name_cn_pure.py` 中 `clean_cn_pure_name` 注释与实际步骤不完全对应 | [name_cn_pure.py:622-643](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_pure.py#L622-L643) | 注释 `# 重复医院去重` 出现两次（第 635 行和第 638 行），但第 635 行实际是 `apply_separator_hospital`（按医院截断），第 638 行才是 `remove_repeated_hospital_suffix` |
-| P17 | `name_cn_eng_mixed.py` 中 `_convert_multi_digits_to_chinese` 内部定义嵌套函数 | [name_cn_eng_mixed.py:588](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_eng_mixed.py#L588) | `_replace` 定义在 `_convert_multi_digits_to_chinese` 内部，按规范应提取为模块级私有函数 `_replace_digit_match` |
+| #   | 问题                                                                          | 涉及文件                                                                                                        | 详细描述                                                                                                                                                            |
+| --- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P14 | `load_config` 返回类型为 `Any`                                                | 所有 Worker                                                                                                     | 应标注为具体 Config 类型（如 `CdeEthicConfig`），提升类型安全性                                                                                                     |
+| P15 | Worker 3~7 混用 `init_db` + `get_session_local` 与 `session_scope`            | 3_normalize, 4~7_cleansing                                                                                      | 统计/获取 ID 时用 `init_db(cfg)` + `get_session_local()()`，处理时用 `session_scope(cfg)`，应统一为 `session_scope`                                                 |
+| P16 | `name_cn_pure.py` 中 `clean_cn_pure_name` 注释与实际步骤不完全对应            | [name_cn_pure.py:622-643](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_pure.py#L622-L643)  | 注释 `# 重复医院去重` 出现两次（第 635 行和第 638 行），但第 635 行实际是 `apply_separator_hospital`（按医院截断），第 638 行才是 `remove_repeated_hospital_suffix` |
+| P17 | `name_cn_eng_mixed.py` 中 `_convert_multi_digits_to_chinese` 内部定义嵌套函数 | [name_cn_eng_mixed.py:588](file:///d:/projects/trials/trials-spider/apps/ethic/utils/name_cn_eng_mixed.py#L588) | `_replace` 定义在 `_convert_multi_digits_to_chinese` 内部，按规范应提取为模块级私有函数 `_replace_digit_match`                                                      |
 
 ### 2.3 修改建议汇总
 
@@ -251,6 +265,8 @@ _WORKER_CLASSES = [
 from workers import (
     CdeEthicWorker,
     ChictrEthicWorker,
+    CleanCdeTrialWorker,
+    CleanChictrWorker,
     CnEngMixedCleansingWorker,
     CnPureCleansingWorker,
     EngPureCleansingWorker,
@@ -272,10 +288,12 @@ _WORKER_CLASSES = [
     GroupMergeWorker,
     MatchInstitutionWorker,
     MatchEthicWorker,
+    CleanCdeTrialWorker,
+    CleanChictrWorker,
 ]
 ```
 
-**M2：所有 Worker 的批量写入增加分批提交+逐条回退**
+**M2：所有 Worker 的批量写入增加分批提交，异常记录日志并跳过**
 
 以 `1_cde` 为例，当前代码：
 
@@ -290,7 +308,7 @@ stats["skipped"] += skipped
 ```python
 @staticmethod
 def _safe_batch_upsert(repo, records, logger, batch_size=500):
-    """分批 upsert，单批失败不影响其他批次。"""
+    """分批 upsert，单批失败记录日志并跳过该批。"""
     total_written, total_skipped = 0, 0
     for i in range(0, len(records), batch_size):
         batch = records[i : i + batch_size]
@@ -299,14 +317,7 @@ def _safe_batch_upsert(repo, records, logger, batch_size=500):
             total_written += written
             total_skipped += skipped
         except Exception:
-            logger.warning("  批次 [{0}:{1}] 写入失败，回退逐条重试", i, i + len(batch))
-            for record in batch:
-                try:
-                    written, skipped = repo.batch_upsert_approvals([record])
-                    total_written += written
-                    total_skipped += skipped
-                except Exception:
-                    logger.exception("  单条写入失败: name={}", record.get("name", ""))
+            logger.warning("  批次 [{0}:{1}] 写入失败，跳过该批", i, i + len(batch))
     return total_written, total_skipped
 ```
 
@@ -338,16 +349,16 @@ def _process_source_range(
 
 将仅供内部调用的函数加 `_` 前缀：
 
-| 当前命名 | 修改后 |
-|----------|--------|
-| `remove_all_spaces` | `_remove_all_spaces` |
-| `normalize_special_symbols` | `_normalize_special_symbols` |
+| 当前命名                                | 修改后                                   |
+| --------------------------------------- | ---------------------------------------- |
+| `remove_all_spaces`                     | `_remove_all_spaces`                     |
+| `normalize_special_symbols`             | `_normalize_special_symbols`             |
 | `truncate_before_clinical_trial_center` | `_truncate_before_clinical_trial_center` |
-| `apply_separator_center` | `_apply_separator_center` |
-| `apply_separator_hospital` | `_apply_separator_hospital` |
-| `remove_repeated_hospital_suffix` | `_remove_repeated_hospital_suffix` |
-| `normalize_duplicate_hospital_token` | `_normalize_duplicate_hospital_token` |
-| `truncate_at_first_parenthesis` | `_truncate_at_first_parenthesis` |
+| `apply_separator_center`                | `_apply_separator_center`                |
+| `apply_separator_hospital`              | `_apply_separator_hospital`              |
+| `remove_repeated_hospital_suffix`       | `_remove_repeated_hospital_suffix`       |
+| `normalize_duplicate_hospital_token`    | `_normalize_duplicate_hospital_token`    |
+| `truncate_at_first_parenthesis`         | `_truncate_at_first_parenthesis`         |
 
 **M6：清理 `_ETHIC_SUFFIXES` 中的重复和无效项**
 
@@ -418,6 +429,7 @@ results = self._run_thread_fetch(cfg, task_ranges)
 #### 🔴 O4：提取分类清洗 Worker 的公共模式
 
 **现状**：Worker 4~7 的 `_execute_steps` 和 `_process_range` 结构高度相似，仅以下差异：
+
 - `_CATEGORY` 常量不同
 - 清洗函数不同（`clean_cn_eng_mixed_name` / `clean_cn_pure_name` / `clean_eng_pure_name` / `clean_none_lang_name`）
 - Worker 名称和日志描述不同
@@ -521,24 +533,24 @@ if new_category != _CATEGORY:
 
 ### 3.5 优化建议优先级总览
 
-| 优先级 | 编号 | 建议 | 预期收益 | 实施难度 |
-|--------|------|------|----------|----------|
-| 🔴高 | O4 | 提取公共模式（仅 `_split_items`） | 消除 6 处重复 | 低 |
-| 🟡中 | O1 | ID 列表分片改为索引区间分片 | 降低内存、减少 I/O | 中 |
-| 🟡中 | O2 | GroupMergeWorker 增加多线程 | 减少写入耗时 | 中 |
-| 🟡中 | O5 | 统一数据库会话管理模式 | 代码风格统一 | 低 |
-| 🟡中 | O6 | 清洗规则数据结构化 | 规则维护便捷 | 高 |
-| 🟡中 | O8 | 清洗后分类一致性校验 | 发现规则边界问题 | 低 |
-| 🟢低 | O3 | 机构匹配索引缓存 | 减少跨库查询 | 高 |
-| 🟢低 | O7 | 清洗函数单元测试 | 回归保障 | 中 |
-| 🟢低 | O9 | 匹配结果审计日志 | 便于追溯 | 低 |
+| 优先级 | 编号 | 建议                              | 预期收益           | 实施难度 |
+| ------ | ---- | --------------------------------- | ------------------ | -------- |
+| 🔴高   | O4   | 提取公共模式（仅 `_split_items`） | 消除 6 处重复      | 低       |
+| 🟡中   | O1   | ID 列表分片改为索引区间分片       | 降低内存、减少 I/O | 中       |
+| 🟡中   | O2   | GroupMergeWorker 增加多线程       | 减少写入耗时       | 中       |
+| 🟡中   | O5   | 统一数据库会话管理模式            | 代码风格统一       | 低       |
+| 🟡中   | O6   | 清洗规则数据结构化                | 规则维护便捷       | 高       |
+| 🟡中   | O8   | 清洗后分类一致性校验              | 发现规则边界问题   | 低       |
+| 🟢低   | O3   | 机构匹配索引缓存                  | 减少跨库查询       | 高       |
+| 🟢低   | O7   | 清洗函数单元测试                  | 回归保障           | 中       |
+| 🟢低   | O9   | 匹配结果审计日志                  | 便于追溯           | 低       |
 
 ---
 
 ## 附录：修改执行顺序建议
 
 1. **第一批（紧急修复）**：~~M1（main.py 补充 Worker 注册）~~ ✅ 已修复
-2. **第二批（安全加固）**：M2（批量写入分批提交+逐条回退）
+2. **第二批（安全加固）**：M2（批量写入分批提交，异常跳过）
 3. **第三批（代码规范）**：M4（提取 `_split_items`）、M5（函数命名规范化）、M6（清理重复/无效规则）、M7（修正注释）、M8（清理残留标记）
 4. **第四批（结构优化）**：M3（ChictrEthicWorker 消除重复）、O5（统一会话管理）
 5. **第五批（性能优化）**：O1（索引区间分片）、O2（GroupMerge 多线程）

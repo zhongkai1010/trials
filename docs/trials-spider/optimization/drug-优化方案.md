@@ -46,10 +46,10 @@
 
 **核心数据表**：
 
-| 表名 | 职责 | 写入 Worker |
-|------|------|-------------|
+| 表名               | 职责                                                       | 写入 Worker        |
+| ------------------ | ---------------------------------------------------------- | ------------------ |
 | `trials_drug_name` | 原始药品名称汇总，按 `(name, third_party_id, source)` 唯一 | 1_cde、2_cde_trial |
-| `trials_drug` | 标准药品表，按 `(name, clean_name)` 唯一，含 aliases | 8_group_merge |
+| `trials_drug`      | 标准药品表，按 `(name, clean_name)` 唯一，含 aliases       | 8_group_merge      |
 
 ### 1.2 main.py 编排逻辑
 
@@ -73,12 +73,12 @@ _WORKER_CLASSES = [
 
 配置文件分为公共节和 Worker 专属节：
 
-| 节名 | 用途 |
-|------|------|
-| `[main]` | 应用名称与前缀 |
-| `[log]` | 日志级别、目录、编码等 |
-| `[database]` | 主库路径、WAL 模式、超时 |
-| `[cde]` / `[cde_trial]` | 源库路径 + 线程数 |
+| 节名                              | 用途                                             |
+| --------------------------------- | ------------------------------------------------ |
+| `[main]`                          | 应用名称与前缀                                   |
+| `[log]`                           | 日志级别、目录、编码等                           |
+| `[database]`                      | 主库路径、WAL 模式、超时                         |
+| `[cde]` / `[cde_trial]`           | 源库路径 + 线程数                                |
 | `[normalize_name]` ~ `[cn_match]` | 各 Worker 独立配置（线程数、噪声词、API 密钥等） |
 
 每个 Worker 节标配 `name`、`enabled`、`log_filename`，按需增加 `thread_count`、`cde_db_path`、`noise_keywords`、`api_key` 等字段。
@@ -130,13 +130,13 @@ _WORKER_CLASSES = [
 
 ### 1.5 utils/ 工具模块功能
 
-| 模块 | 公共函数 | 功能说明 | 当前状态 |
-|------|---------|---------|---------|
-| `name_cn_eng_mixed.py` | `clean_cn_eng_mixed_name` | 中英混合名称清洗 | ✅ 已实现 |
-| `name_cn_pure.py` | `clean_cn_pure_name` | 纯中文名称清洗 | ✅ 已实现 |
-| `name_eng_pure.py` | `clean_eng_pure_name` | 纯英文名称清洗 | ✅ 已实现 |
-| `name_none_lang.py` | `clean_none_lang_name` | 无语言信息名称清洗 | ✅ 已实现 |
-| `cn_match.py` | `create_cn_match_api_client` / `call_drug_cn_match_api` / `build_standard_index_for_cn_match` / `apply_drug_cn_match_result` | API 客户端创建、调用、索引构建、结果回写 | ✅ 已实现 |
+| 模块                   | 公共函数                                                                                                                     | 功能说明                                 | 当前状态  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | --------- |
+| `name_cn_eng_mixed.py` | `clean_cn_eng_mixed_name`                                                                                                    | 中英混合名称清洗                         | ✅ 已实现 |
+| `name_cn_pure.py`      | `clean_cn_pure_name`                                                                                                         | 纯中文名称清洗                           | ✅ 已实现 |
+| `name_eng_pure.py`     | `clean_eng_pure_name`                                                                                                        | 纯英文名称清洗                           | ✅ 已实现 |
+| `name_none_lang.py`    | `clean_none_lang_name`                                                                                                       | 无语言信息名称清洗                       | ✅ 已实现 |
+| `cn_match.py`          | `create_cn_match_api_client` / `call_drug_cn_match_api` / `build_standard_index_for_cn_match` / `apply_drug_cn_match_result` | API 客户端创建、调用、索引构建、结果回写 | ✅ 已实现 |
 
 ---
 
@@ -144,24 +144,24 @@ _WORKER_CLASSES = [
 
 ### 2.1 规范合规性检查总表
 
-| 检查项 | Worker 1 | Worker 2 | Worker 3 | Worker 4~7 | Worker 8 | Worker 9 |
-|--------|----------|----------|----------|------------|----------|----------|
-| 继承 BaseWorker | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Config dataclass | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 禁止 `def run()` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 禁止 `task.py` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 禁止 `_Holder` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 禁止独立 `_load_xxx_config` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 禁止 `apps/*/database/` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `with self.step()` 编排 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `split_task_ranges` + `run_thread_pool` + `@staticmethod` | ✅ | ✅ | ✅ | ✅ | N/A | ✅ |
-| 批量写入分批提交+逐条回退 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| `if`/`for`/函数调用单行中文注释 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| 私有函数 `_` 前缀 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 公共函数无 `_` 前缀 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 函数排序：自底向上 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| 公共函数在文件最底部 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| docstring 完整 | 部分 | 部分 | ✅ | ❌ | 部分 | 部分 |
+| 检查项                                                    | Worker 1 | Worker 2 | Worker 3 | Worker 4~7 | Worker 8 | Worker 9 |
+| --------------------------------------------------------- | -------- | -------- | -------- | ---------- | -------- | -------- |
+| 继承 BaseWorker                                           | ✅       | ✅       | ✅       | ✅         | ✅       | ✅       |
+| Config dataclass                                          | ✅       | ✅       | ✅       | ✅         | ✅       | ✅       |
+| 禁止 `def run()`                                          | ✅       | ✅       | ✅       | ✅         | ✅       | ✅       |
+| 禁止 `task.py`                                            | ✅       | ✅       | ✅       | ✅         | ✅       | ✅       |
+| 禁止 `_Holder`                                            | ✅       | ✅       | ✅       | ✅         | ✅       | ✅       |
+| 禁止独立 `_load_xxx_config`                               | ✅       | ✅       | ✅       | ✅         | ✅       | ✅       |
+| 禁止 `apps/*/database/`                                   | ✅       | ✅       | ✅       | ✅         | ✅       | ✅       |
+| `with self.step()` 编排                                   | ✅       | ✅       | ✅       | ✅         | ✅       | ✅       |
+| `split_task_ranges` + `run_thread_pool` + `@staticmethod` | ✅       | ✅       | ✅       | ✅         | N/A      | ✅       |
+| 批量写入分批提交，异常跳过                                | ❌       | ❌       | ❌       | ❌         | ❌       | ❌       |
+| `if`/`for`/函数调用单行中文注释                           | ❌       | ❌       | ❌       | ❌         | ❌       | ❌       |
+| 私有函数 `_` 前缀                                         | ✅       | ✅       | ✅       | ✅         | ✅       | ✅       |
+| 公共函数无 `_` 前缀                                       | ✅       | ✅       | ✅       | ✅         | ✅       | ✅       |
+| 函数排序：自顶向下                                        | ❌       | ❌       | ❌       | ❌         | ❌       | ❌       |
+| 公共函数在文件最顶部                                      | ❌       | ❌       | ❌       | ❌         | ❌       | ❌       |
+| docstring 完整                                            | 部分     | 部分     | ✅       | ❌         | 部分     | 部分     |
 
 ### 2.2 缺陷与问题详细分析
 
@@ -171,11 +171,11 @@ _WORKER_CLASSES = [
 
 `CdeDrugWorker` 和 `CdeTrialDrugWorker` 中以下方法完全相同：
 
-| 重复方法 | Worker 1 位置 | Worker 2 位置 |
-|----------|--------------|--------------|
+| 重复方法                | Worker 1 位置                                                                                             | Worker 2 位置                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `_is_valid_drug_name()` | [1_cde/run.py:393-407](file:///d:/projects/trials/trials-spider/apps/drug/workers/1_cde/run.py#L393-L407) | [2_cde_trial/run.py:277-291](file:///d:/projects/trials/trials-spider/apps/drug/workers/2_cde_trial/run.py#L277-L291) |
-| `_str_or_none()` | [1_cde/run.py:409-422](file:///d:/projects/trials/trials-spider/apps/drug/workers/1_cde/run.py#L409-L422) | [2_cde_trial/run.py:293-306](file:///d:/projects/trials/trials-spider/apps/drug/workers/2_cde_trial/run.py#L293-L306) |
-| `_join_summary()` | [1_cde/run.py:424-435](file:///d:/projects/trials/trials-spider/apps/drug/workers/1_cde/run.py#L424-L435) | [2_cde_trial/run.py:308-319](file:///d:/projects/trials/trials-spider/apps/drug/workers/2_cde_trial/run.py#L308-L319) |
+| `_str_or_none()`        | [1_cde/run.py:409-422](file:///d:/projects/trials/trials-spider/apps/drug/workers/1_cde/run.py#L409-L422) | [2_cde_trial/run.py:293-306](file:///d:/projects/trials/trials-spider/apps/drug/workers/2_cde_trial/run.py#L293-L306) |
+| `_join_summary()`       | [1_cde/run.py:424-435](file:///d:/projects/trials/trials-spider/apps/drug/workers/1_cde/run.py#L424-L435) | [2_cde_trial/run.py:308-319](file:///d:/projects/trials/trials-spider/apps/drug/workers/2_cde_trial/run.py#L308-L319) |
 
 **修改建议**：抽取到 `utils/` 下的共享模块（如 `utils/drug_record_helpers.py`），两个 Worker 统一引用。
 
@@ -206,7 +206,7 @@ for row in entities:                                    # 逐条处理当前分�
 
 **影响范围**：10 个 Worker 的 `run.py` 文件均需补充。
 
-##### 问题 3：所有 Worker 均未实现"分批提交 + 逐条回退"的批量写入安全策略
+##### 问题 3：所有 Worker 均未实现分批提交的批量写入安全策略
 
 根据规范，批量写入必须防止因单批异常导致整批数据丢失。当前实现存在两类问题：
 
@@ -253,9 +253,9 @@ accept_rows = session.query(CDEAccept).all()         # 全量加载
 
 #### 🟡 中优先级
 
-##### 问题 5：函数排序不符合"自底向上"规范
+##### 问题 5：函数排序不符合"自顶向下"规范
 
-根据 Python 代码编写规范，函数应按调用链倒序排列——被调用的底层函数放上方，调用其他函数的高层函数向下，公共函数在文件最底部。
+根据 Python 代码编写规范，函数应按调用链正序排列——对外暴露的公共函数放最上方，被调用的私有函数按调用顺序依次向下排列。
 
 **当前排序（以 Worker 1 为例）**：
 
@@ -423,12 +423,8 @@ def upsert_batch(self, records: list[dict], batch_size: int = 500) -> tuple[int,
             written += len(batch)
         except Exception:
             self.session.rollback()
-            for rec in batch:                        # 逐条回退
-                try:
-                    self.upsert(**rec, _commit=True)
-                    written += 1
-                except Exception:
-                    failed += 1
+            logger.warning("  批次写入失败，跳过 %d 条", len(batch))
+            failed += len(batch)
     return written, failed
 ```
 
@@ -454,7 +450,8 @@ for i, row in enumerate(entities):
             session.commit()
         except Exception:
             session.rollback()
-            # 逐条回退逻辑...
+            logger.warning("  批次提交失败，跳过该批")
+            stats["error"] += BATCH_SIZE
 ```
 
 **预期收益**：避免大批量回滚，降低内存占用（已提交的实体可被 GC 回收）。
@@ -528,25 +525,27 @@ def _is_valid_drug_name(raw: str) -> bool:
 
 **关键注释位置**：
 
-| Worker | 需注释的关键位置 |
-|--------|----------------|
-| 1_cde | `_process_range` 的 for 循环、upsert 调用、if 判断 |
-| 2_cde_trial | `_process_range` 的 for 循环、join 查询、upsert 调用 |
-| 3_normalize | `_process_range` 的 for 循环、normalize/classify 调用 |
-| 4~7 | `_process_range` 的 for 循环、`_clean_one_entity` 调用 |
-| 8_group_merge | 分组循环、upsert 调用 |
-| 9_cn_match | 本地索引命中判断、API 调用、回写逻辑 |
+| Worker        | 需注释的关键位置                                       |
+| ------------- | ------------------------------------------------------ |
+| 1_cde         | `_process_range` 的 for 循环、upsert 调用、if 判断     |
+| 2_cde_trial   | `_process_range` 的 for 循环、join 查询、upsert 调用   |
+| 3_normalize   | `_process_range` 的 for 循环、normalize/classify 调用  |
+| 4~7           | `_process_range` 的 for 循环、`_clean_one_entity` 调用 |
+| 8_group_merge | 分组循环、upsert 调用                                  |
+| 9_cn_match    | 本地索引命中判断、API 调用、回写逻辑                   |
 
-#### 🟡 中优先级：调整函数排序为自底向上
+#### 🟡 中优先级：调整函数排序为自顶向下
 
 **方案**：对每个 Worker 的 `run.py` 重新排列方法顺序。以 Worker 5（CnPureCleansingWorker）为例：
 
 **当前顺序**：
+
 ```
 load_config → _execute_steps → _run_thread_fetch → _clean_one_entity → _process_range
 ```
 
 **调整后**：
+
 ```
 _clean_one_entity → _process_range → _run_thread_fetch → _execute_steps → load_config
 ```
@@ -557,12 +556,12 @@ _clean_one_entity → _process_range → _run_thread_fetch → _execute_steps �
 
 按业务价值排序：
 
-| 优先级 | 模块 | 理由 |
-|--------|------|------|
-| 1 | `name_cn_pure.py` | 纯中文名称占比最大，清洗规则最明确（去括号内容、统一简称等） |
-| 2 | `name_cn_eng_mixed.py` | 中英混合名称清洗需求明确（分离中英文、统一格式） |
-| 3 | `name_eng_pure.py` | 纯英文名称规则相对简单（大小写统一、去多余空格） |
-| 4 | `name_none_lang.py` | 无语言信息名称通常需要先分类再清洗 |
+| 优先级 | 模块                   | 理由                                                         |
+| ------ | ---------------------- | ------------------------------------------------------------ |
+| 1      | `name_cn_pure.py`      | 纯中文名称占比最大，清洗规则最明确（去括号内容、统一简称等） |
+| 2      | `name_cn_eng_mixed.py` | 中英混合名称清洗需求明确（分离中英文、统一格式）             |
+| 3      | `name_eng_pure.py`     | 纯英文名称规则相对简单（大小写统一、去多余空格）             |
+| 4      | `name_none_lang.py`    | 无语言信息名称通常需要先分类再清洗                           |
 
 **建议实现路径**：
 
@@ -574,12 +573,12 @@ _clean_one_entity → _process_range → _run_thread_fetch → _execute_steps �
 
 **方案**：在 `trials_drug_name` 表新增 `match_status` 字段，区分：
 
-| 值 | 含义 |
-|----|------|
-| `0` | 未匹配 |
+| 值  | 含义             |
+| --- | ---------------- |
+| `0` | 未匹配           |
 | `1` | 本地索引自动匹配 |
-| `2` | API 匹配 |
-| `3` | 人工确认 |
+| `2` | API 匹配         |
+| `3` | 人工确认         |
 
 `is_manual` 仅在人工操作时设为 `1`，自动匹配通过 `match_status` 标记。
 
@@ -611,20 +610,20 @@ Worker 4~7 的代码结构几乎完全相同（仅 `_CATEGORY`、清洗函数、
 
 ## 修改优先级总览
 
-| 优先级 | 问题 | 预期收益 | 工作量 |
-|--------|------|---------|--------|
-| 🔴 高 | 批量写入性能优化（分批提交+逐条回退） | 性能提升 5~10 倍 | 中 |
-| 🔴 高 | 抽取 Worker 1/2 共享工具函数 | 消除重复代码 ~60 行 | 小 |
-| 🔴 高 | 补充 `if`/`for` 单行中文注释 | 代码可读性 | 中 |
-| 🔴 高 | `_build_default_event_date_map` 内存优化 ✅ 已完成 | 避免大表 OOM | 小 |
-| 🟡 中 | 函数排序调整为自底向上 | 代码规范性 | 中 |
-| 🟡 中 | 补充 `load_config()` docstring | 代码规范性 | 小 |
-| 🟡 中 | 补充四个 TODO 清洗模块 | 业务完整性 | 大 |
-| 🟡 中 | 修复 `is_manual` 语义问题 | 数据准确性 | 中 |
-| 🟡 中 | Worker 8 SQL 分组替代内存分组 | 内存优化 | 小 |
-| 🟡 中 | `init_db` 重复调用优化 | 减少不必要开销 | 小 |
-| 🟢 低 | Worker 子目录 `__init__.py` 导出 | 规范性 | 小 |
-| 🟢 低 | Worker 子目录 `main.py` 入口 | 便利性 | 小 |
-| 🟢 低 | OFFSET 分页改为 keyset 分页 | 大表性能 | 小 |
-| 🟢 低 | API 调用限流与重试 | 稳定性 | 小 |
-| 🟢 低 | Worker 8 多线程化 | 大数据量性能 | 中 |
+| 优先级 | 问题                                               | 预期收益            | 工作量 |
+| ------ | -------------------------------------------------- | ------------------- | ------ |
+| 🔴 高  | 批量写入性能优化（分批提交+逐条回退）              | 性能提升 5~10 倍    | 中     |
+| 🔴 高  | 抽取 Worker 1/2 共享工具函数                       | 消除重复代码 ~60 行 | 小     |
+| 🔴 高  | 补充 `if`/`for` 单行中文注释                       | 代码可读性          | 中     |
+| 🔴 高  | `_build_default_event_date_map` 内存优化 ✅ 已完成 | 避免大表 OOM        | 小     |
+| 🟡 中  | 函数排序调整为自顶向下                             | 代码规范性          | 中     |
+| 🟡 中  | 补充 `load_config()` docstring                     | 代码规范性          | 小     |
+| 🟡 中  | 补充四个 TODO 清洗模块                             | 业务完整性          | 大     |
+| 🟡 中  | 修复 `is_manual` 语义问题                          | 数据准确性          | 中     |
+| 🟡 中  | Worker 8 SQL 分组替代内存分组                      | 内存优化            | 小     |
+| 🟡 中  | `init_db` 重复调用优化                             | 减少不必要开销      | 小     |
+| 🟢 低  | Worker 子目录 `__init__.py` 导出                   | 规范性              | 小     |
+| 🟢 低  | Worker 子目录 `main.py` 入口                       | 便利性              | 小     |
+| 🟢 低  | OFFSET 分页改为 keyset 分页                        | 大表性能            | 小     |
+| 🟢 低  | API 调用限流与重试                                 | 稳定性              | 小     |
+| 🟢 低  | Worker 8 多线程化                                  | 大数据量性能        | 中     |

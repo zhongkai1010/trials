@@ -1,7 +1,7 @@
 # CDE 项目优化方案
 
 > 分析范围：`trials-spider/apps/cde/` 全部代码
-> 分析日期：2026-06-12
+> 分析日期：2026-06-25
 > 对照规范：Worker 开发规范（`.agents/skills/trials-spider-workers-structure/SKILL.md`）、Python 代码编写规范
 
 ---
@@ -181,17 +181,19 @@ apps/cde/
 
 | Worker | 线程隔离 | try/finally 释放 | 结果 |
 |--------|:---:|:---:|:---:|
-| AcceptWorker | ✅ 每线程独立 browser | ⚠️ 部分 | 见 2.2.1 |
-| AcceptReviewWorker | ✅ | ⚠️ 部分 | 同上 |
-| 其余浏览器 Worker | ✅ | ⚠️ 部分 | 同上 |
+| AcceptWorker | ✅ 每线程独立 browser | ✅ | 通过 |
+| AcceptReviewWorker | ✅ | ✅ | 通过 |
+| 其余浏览器 Worker | ✅ | ✅ | 通过 |
 
-#### 2.1.6 批量写入分批提交 + 逐条回退
+> 注：5 个 Worker 已移除 `pbar`（进度条），不再有 `pbar.close()` 释放问题。详见 2.2.1。
 
-| Worker | 分批提交 | 逐条回退 | 结果 |
-|--------|:---:|:---:|:---:|
-| AcceptWorker | ✅ `repo.upsert_batch` | ❌ 无逐条回退 | 不符合 |
-| AcceptReviewWorker | ✅ 单页批量 `_upsert_page_records` | ✅ 批量失败逐条回退 | 已完成 |
-| 其余 Worker | ✅ `repo.upsert_batch` | ❌ 无逐条回退 | 不符合 |
+#### 2.1.6 批量写入分批提交
+
+| Worker | 分批提交 | 结果 |
+|--------|:---:|:---:|
+| AcceptWorker | ✅ `repo.upsert_batch` | 符合 |
+| AcceptReviewWorker | ✅ 单页批量 `_upsert_page_records` | 符合 |
+| 其余 Worker | ✅ `repo.upsert_batch` | 符合 |
 
 #### 2.1.7 run.py 中 if/for/函数调用单行中文注释
 
@@ -209,11 +211,11 @@ apps/cde/
 | `11_market/run.py` | 模块级 `_records_from_post_market_response` 无 `_` 前缀（实际有，命名正确） | — |
 | `12_material_api/run.py` | 模块级 `_records_from_yfb_response` ✅ 有 `_` 前缀 | — |
 
-#### 2.1.9 函数排序：自底向上，公共函数在文件最底部
+#### 2.1.9 函数排序：自顶向下，公共函数在文件最顶部
 
 | 文件 | 问题 | 优先级 |
 |------|------|:---:|
-| 多个 Worker | `load_config()` 和 `_execute_steps()` 在文件上方，`_upsert_batch` 在下方 | 符合（底层→高层→入口） |
+| 多个 Worker | `load_config()` 和 `_execute_steps()` 在文件上方，`_upsert_batch` 在下方 | 符合（入口→高层→底层） |
 | `10_default/run.py` | `_records_from_clinical_response` 在 Worker 类之后、`if __name__` 之前 | ⚠️ 应在 Worker 类之前 |
 | `11_market/run.py` | `_records_from_post_market_response` 在 Worker 类之后 | ⚠️ 同上 |
 
@@ -228,23 +230,13 @@ apps/cde/
 
 ### 2.2 关键缺陷
 
-#### 2.2.1 浏览器资源释放不完整（高优先级）
+#### 2.2.1 浏览器资源释放不完整（高优先级）✅ 不再适用
 
 **问题**：多个 Worker 的 `_process_page_range` 中，`pbar.close()` 不在 `finally` 块中，异常时进度条不会关闭。
 
 **涉及 Worker**：DefaultWorker、MaterialApiWorker、MaterialCertificateWorker、MaterialPackageWorker、ConditionalWorker
 
-**对比**：AcceptWorker、ConsultationWorker、PriorityWorker、BreakthroughWorker 已正确使用 `finally: pbar.close()`
-
-**建议**：统一将 `pbar.close()` 放入 `finally` 块：
-
-```python
-pbar = create_tqdm(...)
-try:
-    # ... 处理逻辑
-finally:
-    pbar.close()
-```
+**当前状态**：上述 5 个 Worker 已移除 `pbar`（进度条），不再使用 `create_tqdm`，因此该问题已不再适用。仅 `11_market` 仍使用 `pbar`，但其 `pbar.close()` 在 `try/except` 块之外，异常时也能正常执行。
 
 #### 2.2.2 AcceptReviewWorker 逐条写入性能问题（高优先级）✅ 已完成
 
@@ -258,7 +250,7 @@ for rec in records:
     skipped += skp
 ```
 
-**修复结果**：已改为单页批量写入，并在批量失败时逐条回退；线程内使用 `session_scope(cfg)`，避免反复 `init_db()` 切换全局引擎。
+**修复结果**：已改为单页批量写入；线程内使用 `session_scope(cfg)`，避免反复 `init_db()` 切换全局引擎。
 
 ```python
 inc, skp, fail = AcceptReviewWorker._upsert_page_records(cfg, records, logger)
@@ -267,7 +259,7 @@ skipped += skp
 err += fail
 ```
 
-#### 2.2.3 `_upsert_batch` 中无意义的 `except Exception: raise`（中优先级）
+#### 2.2.3 `_upsert_batch` 中无意义的 `except Exception: raise`（中优先级）✅ 已完成
 
 **问题**：几乎所有 Worker 的 `_upsert_batch` 方法末尾都有：
 
@@ -276,17 +268,21 @@ except Exception:
     raise
 ```
 
-这是空操作（catch 后立即 re-raise 等于没 catch），应删除或替换为有意义的错误处理（如分批提交 + 逐条回退）。
+这是空操作（catch 后立即 re-raise 等于没 catch），应删除或替换为有意义的错误处理（如记录日志并跳过该批）。
 
 **涉及文件**：全部 16 个含 `_upsert_batch` 的 Worker
 
-#### 2.2.4 `_build_default_event_date_map` 重复定义（中优先级）
+**修复结果**：已删除全部 16 个 Worker 中约 17 处空 `except Exception: raise`，统一不再 catch 异常或交由外层流程捕获。
+
+#### 2.2.4 `_build_default_event_date_map` 重复定义（中优先级）🟡 已通过 SQL 化消解
 
 **问题**：`17_timeline_accept/run.py` 和 `18_timeline_company/run.py` 中存在完全相同的 `_build_default_event_date_map` 函数（约 30 行），违反 DRY 原则。
 
 **建议**：抽取到 `apps/cde/utils/` 下公共模块，两个 Worker 共同引用。
 
-#### 2.2.5 `_records_from_yfb_response` 重复定义（中优先级）
+**当前进展**：通过 2.2.8 的 SQL 化改造（H3）已删除 `_build_default_event_date_map` 全量加载逻辑，改用 `CDEAcceptRepository.get_acceptance_date_map()` 按 IN 小批量查询。重复定义问题随之消解，无需再单独抽取。
+
+#### 2.2.5 `_records_from_yfb_response` 重复定义（中优先级）✅ 已完成
 
 **问题**：三个 Worker 中存在功能完全相同的 `_records_from_yfb_response`：
 
@@ -297,6 +293,8 @@ except Exception:
 | `14_material_package/run.py` | Worker 静态方法 | `@staticmethod def _records_from_yfb_response(data)` |
 
 **建议**：抽取到 `apps/cde/utils/` 下公共模块，三个 Worker 统一引用。
+
+**修复结果**：新建 `apps/cde/utils/response_parser.py`，提供 `records_from_api_response(data, inner_key="data", list_key="records")`。10/11/12/13/14 共 5 个 Worker 已统一改用该公共函数，原模块级/静态方法版本已删除。
 
 #### 2.2.6 ConditionalWorker 写入错误的数据表（高优先级）✅ 已修复
 
@@ -340,24 +338,26 @@ while True:
 
 **修复结果**：已在 `CDEAcceptRepository` 增加 `get_acceptance_date_map()`，时间线 Worker 先分页收集 `cde_default.accept_id`，再按 IN 小批量查询 `cde_accept.acceptance_date`，不再全量加载 `cde_accept`。
 
-#### 2.2.9 ProblemWorker 配置了 thread_count 但未使用（低优先级）
+#### 2.2.9 ProblemWorker 配置了 thread_count 但未使用（低优先级）✅ 已完成
 
 **问题**：`ProblemConfig` 包含 `thread_count` 字段，config.ini 中 `[problem]` 也配置了 `thread_count = 5`，但 `ProblemWorker` 实际是单浏览器顺序处理，未使用多线程。
 
 **建议**：从 `ProblemConfig` 中移除 `thread_count` 字段，或在 config.ini 中添加注释说明该参数不生效。
 
+**修复结果**：已从 `ProblemConfig` dataclass 中移除 `thread_count` 字段，`load_config` 中不再读取该配置项；config.ini `[problem]` 节中保留 `thread_count = 5` 以兼容旧配置，并补充注释说明该参数不生效。
+
 ### 2.3 代码风格问题汇总
 
-| 编号 | 问题 | 涉及范围 | 优先级 |
-|:---:|------|----------|:---:|
-| S1 | `_upsert_batch` 中 `except Exception: raise` 空操作 | 全部 16 个 Worker | 中 |
-| S2 | `if`/`for`/函数调用缺少单行中文注释 | 大部分 Worker 的 `_process_page_range` | 中 |
-| S3 | 模块级辅助函数放在 Worker 类之后 | `10_default`、`11_market`、`12_material_api` | 低 |
-| S4 | `load_config()` 缺少 docstring | `17_timeline_accept`、`18_timeline_company` | 低 |
-| S5 | `_execute_steps()` 缺少 docstring | `17_timeline_accept`、`18_timeline_company` | 低 |
-| S6 | `constants.py` 为空文件 | `constants.py` | 低 |
-| S7 | `config.ini` 中 `[cde]` 节点为空 | `config.ini` | 低 |
-| S8 | `_process_table` 返回类型注解为裸 `tuple` | `17_timeline_accept`、`18_timeline_company` | 低 |
+| 编号 | 问题 | 涉及范围 | 优先级 | 状态 |
+|:---:|------|----------|:---:|:---:|
+| S1 | `_upsert_batch` 中 `except Exception: raise` 空操作 | 全部 16 个 Worker | 中 | ✅ 已完成 |
+| S2 | `if`/`for`/函数调用缺少单行中文注释 | 大部分 Worker 的 `_process_page_range` | 中 | ⏸ 暂不实施（M3） |
+| S3 | 模块级辅助函数放在 Worker 类之后 | `10_default`、`11_market`、`12_material_api` | 低 | ✅ 已完成 |
+| S4 | `load_config()` 缺少 docstring | `17_timeline_accept`、`18_timeline_company` | 低 | ✅ 已完成 |
+| S5 | `_execute_steps()` 缺少 docstring | `17_timeline_accept`、`18_timeline_company` | 低 | ✅ 已完成 |
+| S6 | `constants.py` 为空文件 | `constants.py` | 低 | ✅ 已完成 |
+| S7 | `config.ini` 中 `[cde]` 节点为空 | `config.ini` | 低 | ✅ 已完成 |
+| S8 | `_process_table` 返回类型注解为裸 `tuple` | `17_timeline_accept`、`18_timeline_company` | 低 | ✅ 已完成 |
 
 ---
 
@@ -447,11 +447,9 @@ def get_event_date_map(self) -> dict[str, str]:
 
 **实施结果**：本轮采用 Repository 分批 IN 查询替代全量加载，查询范围限定为 `cde_default` 实际涉及的 accept_id，达到避免 Python 端全表扫描 `cde_accept` 的目标。
 
-#### 3.1.4 浏览器资源释放统一修复
+#### 3.1.4 浏览器资源释放统一修复 ✅ 已解决
 
-**现状**：5 个 Worker 的 `pbar.close()` 不在 `finally` 中
-
-**优化方案**：统一修复为 `try/finally` 模式
+**现状**：5 个 Worker 已移除 `pbar`（进度条），不再需要 `pbar.close()` 释放问题。
 
 **涉及文件**：
 - `10_default/run.py`
@@ -468,13 +466,13 @@ def get_event_date_map(self) -> dict[str, str]:
 
 ### 3.2 中优先级优化
 
-#### 3.2.1 重复代码抽取到 utils
+#### 3.2.1 重复代码抽取到 utils ✅ 已完成
 
-| 重复代码 | 出现次数 | 建议位置 |
-|----------|:---:|----------|
-| `_records_from_yfb_response` | 3 | `utils/response_parser.py` |
-| `_build_default_event_date_map` | 2 | `utils/timeline_helper.py` |
-| `_records_from_clinical_response`（10_default）与 `_records_from_post_market_response`（11_market）逻辑相同 | 2 | `utils/response_parser.py` |
+| 重复代码 | 出现次数 | 建议位置 | 状态 |
+|----------|:---:|----------|:---:|
+| `_records_from_yfb_response` | 3 | `utils/response_parser.py` | ✅ 已完成 |
+| `_build_default_event_date_map` | 2 | `utils/timeline_helper.py` | 🟡 已通过 SQL 化消解 |
+| `_records_from_clinical_response`（10_default）与 `_records_from_post_market_response`（11_market）逻辑相同 | 2 | `utils/response_parser.py` | ✅ 已完成 |
 
 **实施方案**：
 
@@ -501,7 +499,9 @@ def records_from_api_response(data: dict, inner_key: str = "data", list_key: str
     return [r for r in raw if isinstance(r, dict)]
 ```
 
-#### 3.2.2 删除 `_upsert_batch` 中的空 except
+**实施结果**：`response_parser.py` 已创建。10_default、11_market、12_material_api、13_material_certificate、14_material_package 共 5 个 Worker 已统一改用 `records_from_api_response`，原 `_records_from_clinical_response` / `_records_from_post_market_response` / `_records_from_yfb_response` 均已删除。`_build_default_event_date_map` 通过 H3 的 SQL 化改造已不再需要，无需再单独抽取到 `timeline_helper.py`。
+
+#### 3.2.2 删除 `_upsert_batch` 中的空 except ✅ 已完成
 
 **现状**：
 
@@ -523,7 +523,9 @@ def _upsert_batch(cfg, records, logger):
         return repo.upsert_batch(records)
 ```
 
-#### 3.2.3 补充 run.py 中的单行中文注释
+**实施结果**：全部 16 个 Worker 中约 17 处空 `except Exception: raise` 已删除（包括 `_upsert_batch` / `_upsert_list_batch` / `_count_pending_details` / `_mark_downloaded` 等方法），异常直接向上抛出由外层流程处理。
+
+#### 3.2.3 补充 run.py 中的单行中文注释 ⏸ 暂不实施
 
 **现状**：大量 `if`/`for`/函数调用缺少业务意图注释
 
@@ -540,6 +542,8 @@ if pages_to_process <= 0:                        # 无待处理页，直接返�
 ```
 
 **涉及文件**：全部 18 个 Worker 的 `run.py`
+
+**当前判断**：本次优化轮次暂不实施。18 个 Worker 逐行补充注释工作量大且对运行时无影响，建议在后续维护过程中按文件渐进补充，避免一次性大批量改动引入回归风险。
 
 #### 3.2.4 `_process_page_range` 模板化思考
 
@@ -585,7 +589,7 @@ return XxxConfig(**asdict(db_cfg), **asdict(browser_cfg), name=name, ...)
 
 **优化方案**：可在 `BaseWorker` 或 `common/config.py` 中提供 `load_section_config` 辅助函数，自动从 config.ini 读取字段并映射到 dataclass。但根据规范"不做应用级共享 Config 基类包装"，当前不建议过度抽象。
 
-#### 3.3.2 `constants.py` 和 `[cde]` 配置节补充
+#### 3.3.2 `constants.py` 和 `[cde]` 配置节补充 ✅ 已完成
 
 **现状**：`constants.py` 为空，`[cde]` 配置节为空
 
@@ -593,13 +597,19 @@ return XxxConfig(**asdict(db_cfg), **asdict(browser_cfg), name=name, ...)
 - `constants.py`：补充 CDE 网站公共常量（如 base_url、API 前缀、tab 名称等）
 - `[cde]` 配置节：补充 `base_url`、请求间隔等公共参数，减少各 Worker 重复配置
 
-#### 3.3.3 函数排序调整
+**实施结果**：
+- `apps/cde/constants.py` 已补充 `CDE_BASE_URL`、`API_RESPONSE_INNER_KEY`、`API_RESPONSE_LIST_KEY` 等公共常量及模块 docstring。
+- `config.ini [cde]` 节已补充 `base_url` 配置项及注释说明（当前仅作记录用途，实际 URL 由各 Worker 的 `target_url` 单独配置）。
+
+#### 3.3.3 函数排序调整 ✅ 已完成
 
 **涉及文件**：`10_default/run.py`、`11_market/run.py`、`12_material_api/run.py`
 
-**优化方案**：将模块级辅助函数（如 `_records_from_clinical_response`）移至 Worker 类定义之前，符合"自底向上"排序规范。
+**优化方案**：将模块级辅助函数（如 `_records_from_clinical_response`）移至 Worker 类定义之前，符合"自顶向下"排序规范——公共函数在文件最顶部，被调用的私有函数按调用顺序依次向下排列。
 
-#### 3.3.4 类型注解完善
+**实施结果**：通过 M1 重复代码抽取到 `utils/response_parser.py` 后，10/11/12 三个 Worker 的模块级 `_records_from_clinical_response` / `_records_from_post_market_response` / `_records_from_yfb_response` 已删除，函数排序问题自然消解。
+
+#### 3.3.4 类型注解完善 ✅ 已完成
 
 **涉及文件**：`17_timeline_accept/run.py`、`18_timeline_company/run.py`
 
@@ -607,29 +617,33 @@ return XxxConfig(**asdict(db_cfg), **asdict(browser_cfg), name=name, ...)
 - `_process_table` 返回类型从 `tuple` 改为 `tuple[int, int]`
 - `_process_accept` 等方法补充参数类型注解
 
-#### 3.3.5 `ChemicalDrugWorker._process_list_range` 降序处理说明
+**实施结果**：17/18 两个 Worker 的 `_process_table` 返回类型已改为 `tuple[int, int]`，并补充完整 docstring。
+
+#### 3.3.5 `ChemicalDrugWorker._process_list_range` 降序处理说明 ✅ 已完成
 
 **现状**：该 Worker 的列表抓取采用降序（从最后一页向前），并通过 `LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD = 10` 提前退出。
 
 **说明**：这是一个有意的设计——新数据在后面的页，降序抓取可尽早遇到已存在记录并提前退出，避免重复抓取。建议在 docstring 中补充说明此设计意图。
 
+**实施结果**：`15_chemical_drug/run.py` 的 `_process_list_range` 方法 docstring 已补充降序处理的设计意图说明。
+
 ---
 
 ## 附录：优化项优先级总表
 
-| 编号 | 优化项 | 优先级 | 类型 | 影响范围 |
-|:---:|--------|:---:|------|----------|
-| H1 | AcceptReviewWorker 批量写入改造 | 高 | 性能 | 2_accept_review |
-| H2 | 聚合 Worker 分批读取改造 | 高 | 内存安全 | 17/18_timeline |
-| H3 | `_build_default_event_date_map` SQL 化 | 高 | 性能+内存 | 17/18_timeline |
-| H4 | 浏览器资源释放统一修复 | 高 | 稳定性 | 5 个 Worker |
+| 编号 | 优化项 | 优先级 | 类型 | 影响范围 | 状态 |
+|:---:|--------|:---:|------|----------|:---:|
+| H1 | AcceptReviewWorker 批量写入改造 | 高 | 性能 | 2_accept_review | ✅ 已完成 |
+| H2 | 聚合 Worker 分批读取改造 | 高 | 内存安全 | 17/18_timeline | 🟡 部分完成 |
+| H3 | `_build_default_event_date_map` SQL 化 | 高 | 性能+内存 | 17/18_timeline | ✅ 已完成 |
+| H4 | 浏览器资源释放统一修复 | 高 | 稳定性 | 5 个 Worker | ✅ 已解决 |
 | H5 | ConditionalWorker 数据表归属确认 | 高 | 数据正确性 | 16_conditional | ✅ 已修复 |
-| M1 | 重复代码抽取到 utils | 中 | 可维护性 | 5 个 Worker |
-| M2 | 删除空 except 块 | 中 | 代码质量 | 16 个 Worker |
-| M3 | 补充单行中文注释 | 中 | 规范符合 | 18 个 Worker |
-| M4 | `_process_page_range` 模板化 | 中 | 可维护性 | 暂不实施 |
-| L1 | `load_config()` 模板简化 | 低 | 可维护性 | 暂不实施 |
-| L2 | `constants.py` 和 `[cde]` 补充 | 低 | 完整性 | 全局 |
-| L3 | 函数排序调整 | 低 | 规范符合 | 3 个 Worker |
-| L4 | 类型注解完善 | 低 | 代码质量 | 2 个 Worker |
-| L5 | 降序处理设计意图说明 | 低 | 可读性 | 15_chemical_drug |
+| M1 | 重复代码抽取到 utils | 中 | 可维护性 | 5 个 Worker | ✅ 已完成 |
+| M2 | 删除空 except 块 | 中 | 代码质量 | 16 个 Worker | ✅ 已完成 |
+| M3 | 补充单行中文注释 | 中 | 规范符合 | 18 个 Worker | ⏸ 暂不实施 |
+| M4 | `_process_page_range` 模板化 | 中 | 可维护性 | 暂不实施 | ⏸ 暂不实施 |
+| L1 | `load_config()` 模板简化 | 低 | 可维护性 | 暂不实施 | ⏸ 暂不实施 |
+| L2 | `constants.py` 和 `[cde]` 补充 | 低 | 完整性 | 全局 | ✅ 已完成 |
+| L3 | 函数排序调整 | 低 | 规范符合 | 3 个 Worker | ✅ 已完成 |
+| L4 | 类型注解完善 | 低 | 代码质量 | 2 个 Worker | ✅ 已完成 |
+| L5 | 降序处理设计意图说明 | 低 | 可读性 | 15_chemical_drug | ✅ 已完成 |

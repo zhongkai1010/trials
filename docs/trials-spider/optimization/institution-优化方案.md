@@ -9,7 +9,7 @@
 
 ### 1.1 整体架构与处理逻辑
 
-本项目实现了一条完整的**机构名称标准化流水线**，从多个外部数据源采集原始机构名称，经过规范化、分类、清洗、匹配、相似度计算等 13 个步骤，最终将机构名称映射到标准机构表。
+本项目实现了一条完整的**机构名称标准化流水线**，从多个外部数据源采集原始机构名称，经过规范化、分类、清洗、匹配、相似度计算等 15 个步骤，最终将机构名称映射到标准机构表。
 
 流水线采用 **顺序执行** 模式，每个 Worker 按编号依次运行，前序 Worker 的输出作为后序 Worker 的输入：
 
@@ -29,6 +29,8 @@
                  │ 11_cn_baidu_baike (百度百科采集)       │    │                      │
                  │ 12_cn_similarity (相似度计算)          │──▶│ trials_institution_   │
                  │ 13_cn_similarity_apply (相似度落库)    │    │ similarity            │
+                 │ 14_clean_cde_trial (清理CDE数据)       │    │                      │
+                 │ 15_clean_ctr (清理CTR数据)             │    │                      │
                  └─────────────────────────────────────┘    └──────────────────────┘
 ```
 
@@ -37,7 +39,7 @@
 [main.py](file:///d:/projects/trials/trials-spider/apps/institution/main.py) 作为应用入口，职责简洁：
 
 - 导入 `database.models` 注册 ORM 元数据
-- 按执行顺序定义 `_WORKER_CLASSES` 列表（13 个 Worker 类）
+- 按执行顺序定义 `_WORKER_CLASSES` 列表（15 个 Worker 类）
 - 调用 `run_standard_pipeline(_WORKER_CLASSES, __file__)` 依次执行
 
 编排特点：
@@ -56,7 +58,7 @@
 | `[browser]` | Playwright 浏览器配置（无头模式、超时、UA 等） |
 | `[database]` | SQLite 数据库路径、WAL 模式、锁超时 |
 | `[institution]` | 外部数据库路径（CDE/CFDI/CTR） |
-| `[standard]` ~ `[cn_similarity_apply]` | 各 Worker 独立配置（名称、启用状态、线程数、批量大小等） |
+| `[standard]` ~ `[clean_ctr]` | 各 Worker 独立配置（名称、启用状态、线程数、批量大小等） |
 
 配置特点：
 - 每个 Worker 一个独立 section，与 `SECTION` 常量对应
@@ -136,6 +138,18 @@
 - **数据流**：`trials_institution_similarity` → 多线程组装操作 → 单线程写回 `trials_institution_name` + `trials_institution.aliases`
 - **模式**：多线程组装（不写库）→ 单线程写库 → 成功后清空相似度表
 
+#### Worker 14: CleanCdeTrialWorker — 清理 CDE 试验数据
+
+- **职责**：对 CDE 来源的机构名称记录做后处理清理
+- **数据流**：`trials_institution_name`（source=CDE）→ 更新 `clean_name`
+- **模式**：多线程，按 source 筛选 → 逐条清洗 → 批量 update
+
+#### Worker 15: CleanCtrWorker — 清理 CTR 数据
+
+- **职责**：对 CTR 来源的机构名称记录做后处理清理
+- **数据流**：`trials_institution_name`（source=CTR）→ 更新 `clean_name`
+- **模式**：多线程，按 source 筛选 → 逐条清洗 → 批量 update
+
 ### 1.5 utils/ 工具模块功能
 
 | 模块 | 功能 | 对外函数 |
@@ -163,7 +177,7 @@
 
 | 检查项 | 状态 | 说明 |
 |--------|------|------|
-| 继承 BaseWorker | ✅ | 全部 13 个 Worker 均继承 `BaseWorker` |
+| 继承 BaseWorker | ✅ | 全部 15 个 Worker 均继承 `BaseWorker` |
 | Config dataclass | ✅ | 每个 Worker 均有独立 Config，继承 `DatabaseConfig`/`BrowserConfig` |
 | 无 `def run()` 兼容入口 | ✅ | 无旧式兼容函数 |
 | 无 `task.py` | ✅ | 全部逻辑在 `run.py` 内 |
@@ -177,7 +191,7 @@
 
 #### ❌ 不合规项
 
-##### 问题 1：Config 类名冲突 — `CleansingConfig` 重复 🔴高
+##### 问题 1：Config 类名冲突 — `CleansingConfig` 重复 🔴高 ✅ 已修复
 
 Workers 5/6/7/8 均使用相同的 `CleansingConfig` 类名，违反命名约定（应为 `XxxConfig`）。
 
@@ -189,6 +203,8 @@ Workers 5/6/7/8 均使用相同的 `CleansingConfig` 类名，违反命名约定
 | 8_none_lang_cleansing | `CleansingConfig` | `NoneLangCleansingConfig` |
 
 **影响**：虽然各文件独立不冲突，但在调试、日志、类型提示中难以区分；且违反规范中"目录名 → PascalCase + Config"的命名约定。
+
+**修复状态**：已全部重命名为独立 Config 类名。
 
 ##### 问题 2：run.py 中 if/for/函数调用缺少单行中文注释 🟡中
 
@@ -218,12 +234,12 @@ if not old_clean_name.strip():                    # 空 clean_name 无需清洗
     stats["skipped"] += 1
 ```
 
-##### 问题 3：浏览器 Worker 未显式关闭 context 🟡中
+##### 问题 3：浏览器 Worker 未显式关闭 context 🟡中 ✅ 已修复
 
 Worker 11 (`CnBaiduBaikeWorker`) 的浏览器生命周期管理：
 
 ```python
-# 当前实现
+# 原实现
 with sync_playwright() as playwright:
     browser = create_browser(playwright, cfg)
     try:
@@ -233,10 +249,8 @@ with sync_playwright() as playwright:
         browser.close()  # 仅关闭 browser，未显式关闭 context
 ```
 
-规范要求 `browser / context / page` 均用 `try/finally` 确保释放：
-
 ```python
-# 建议实现
+# 修复后实现
 with sync_playwright() as playwright:
     browser = create_browser(playwright, cfg)
     try:
@@ -254,7 +268,7 @@ with sync_playwright() as playwright:
 Worker 1 (`StandardWorker._task_write_db`) 原先在循环中逐条调用 `standard_repo.upsert()`，每条记录独立事务，存在以下问题：
 
 - **性能**：无批量提交，大量记录时逐条 commit 效率低
-- **安全性**：无分批提交 + 逐条回退机制，单条失败直接计入 error，无重试
+- **安全性**：无分批提交机制，异常直接计入 error
 
 ```python
 # 原实现（逐条 upsert，无批量）
@@ -267,33 +281,40 @@ for item in grouped_by_clean.values():
 
 **当前进展**：已改为 `session_scope(standard_config)` + `standard_repo.upsert(..., commit=False)`，由外层会话统一提交；每条写入包裹 `session.begin_nested()` savepoint，单条失败只回滚当前记录，不影响同批其他记录。尚未新增独立 `batch_upsert` API，因此该项标记为部分完成。
 
-##### 问题 5：Worker 13 `_process_range` 忽略 `cfg` 参数 🟢低
+##### 问题 5：Worker 13 `_process_range` 忽略 `cfg` 参数 🟢低 ✅ 已修复
 
 ```python
+# 原实现
 @staticmethod
 def _process_range(..., cfg: CNSimilarityApplyConfig, ...):
     _ = cfg  # 参数未使用
 ```
 
-函数签名中包含 `cfg` 但实际未使用，说明组装逻辑不需要配置。应移除该参数或调整签名。
+函数签名中包含 `cfg` 但实际未使用，说明组装逻辑不需要配置。
+
+**修复状态**：已从签名和调用处移除 `cfg` 参数。
 
 ### 2.2 代码质量问题
 
-##### 问题 6：utils 模块 docstring 引用错误的 Worker 编号和文件名 🔴高
+##### 问题 6：utils 模块 docstring 引用错误的 Worker 编号和文件名 🔴高 ✅ 已修复
 
-| 文件 | 当前 docstring | 应改为 |
-|------|---------------|--------|
+| 文件 | 原 docstring | 已修正为 |
+|------|-------------|----------|
 | `name_cn_pure.py` | "供 workers/5_cn_pure_cleansing/task.py 调用" | "供 workers/6_cn_pure_cleansing/run.py 调用" |
 | `name_eng_pure.py` | "供 workers/6_eng_pure_cleansing/task.py 调用" | "供 workers/7_eng_pure_cleansing/run.py 调用" |
 | `name_none_lang.py` | "供 workers/7_none_lang_cleansing/task.py 调用" | "供 workers/8_none_lang_cleansing/run.py 调用" |
 
 **影响**：误导开发者，且引用了已禁止的 `task.py` 文件名。
 
-##### 问题 7：`constants.py` 为空文件 🟢低
+**修复状态**：已全部修正为正确的 Worker 编号和 `run.py` 文件名。
 
-[constants.py](file:///d:/projects/trials/trials-spider/apps/institution/constants.py) 存在但内容为空。应删除或补充内容。
+##### 问题 7：`constants.py` 为空文件 🟢低 ✅ 已修复
 
-##### 问题 8：多个 Worker Config 包含未使用的配置字段 🟡中
+[constants.py](file:///d:/projects/trials/trials-spider/apps/institution/constants.py) 存在但内容为空。
+
+**修复状态**：已删除该空文件。
+
+##### 问题 8：多个 Worker Config 包含未使用的配置字段 🟡中 ✅ 已修复
 
 | Worker | 未使用字段 |
 |--------|-----------|
@@ -303,43 +324,34 @@ def _process_range(..., cfg: CNSimilarityApplyConfig, ...):
 
 这些字段在 `load_config()` 中读取并传入 Config，但在 Worker 逻辑中从未使用。可能是历史遗留或为未来预留。
 
-**建议**：移除未使用字段，减少配置复杂度；如确需预留，应在 docstring 中说明。
+**修复状态**：已从 Workers 10/11/12 的 Config 类和 `load_config()` 中移除未使用字段。
 
-##### 问题 9：`similarity.py` 中存在冗余的私有包装函数 🟡中
+##### 问题 9：`similarity.py` 中存在冗余的私有包装函数 🟡中 ✅ 已修复
 
 ```python
-# 公共函数
-def apply_numeric_consistency_penalty(base_score_01, source_name, target_name, ...):
-    ...
-
-# 冗余的私有包装（仅调用公共函数）
+# 原冗余私有包装（仅调用公共函数）
 def _apply_numeric_consistency_penalty(base_score_01, source_name, target_name, *, token_markers=None):
     return apply_numeric_consistency_penalty(base_score_01, source_name, target_name, token_markers=token_markers)
 ```
 
-同样的模式还出现在 `_apply_prefix2_consistency_adjustment` 和 `_apply_center_phrase_penalty`。这些私有包装函数仅在被 `apply_cn_similarity_adjustments` 调用，完全可以直接调用公共函数。
+同样的模式还出现在 `_apply_prefix2_consistency_adjustment` 和 `_apply_center_phrase_penalty`。这些私有包装函数仅被 `apply_cn_similarity_adjustments` 调用，完全可以直接调用公共函数。
 
-##### 问题 10：`cn_match.py` 函数排序不符合自底向上规范 🟡中
+**修复状态**：已删除三个冗余私有包装函数，`apply_cn_similarity_adjustments` 已改为直接调用公共函数。
 
-规范要求"被调用的底层函数放文件上方，调用其他函数的高层函数依次向下排列，公共函数在文件最底部"。
+##### 问题 10：`cn_match.py` 函数排序不符合自顶向下规范 🟡中 ✅ 已验证
 
-当前 `cn_match.py` 的函数顺序：
+规范要求"对外暴露的公共函数放文件最上方，被调用的私有函数按调用顺序依次向下排列"。
 
-```
-apply_standard_match     (公共，高层) ← 应在底部
-_try_hierarchy_region    (私有，底层)
-region_fallback_stats    (公共，高层) ← 应在底部
-build_region_fallback_update (公共，底层/中层)
-```
-
-**建议顺序**：
+当前 `cn_match.py` 的函数顺序（已调整）：
 
 ```
-_try_hierarchy_region          (私有，底层)
-build_region_fallback_update   (公共，底层)
 apply_standard_match           (公共，高层)
 region_fallback_stats          (公共，高层)
+build_region_fallback_update   (公共，底层)
+_try_hierarchy_region          (私有，底层)
 ```
+
+**修复状态**：已将 `_try_hierarchy_region` 移至文件末尾，`region_fallback_stats` 移至 `build_region_fallback_update` 之前，符合"公共函数在上、私有函数在下"的规范。
 
 ##### 问题 11：`utils.py` 中私有函数缺少 docstring 🟢低
 
@@ -361,20 +373,20 @@ from .run import StandardWorker, StandardConfig
 
 ### 2.3 问题汇总表
 
-| 编号 | 问题 | 优先级 | 涉及文件 |
-|------|------|--------|----------|
-| 1 | Config 类名 `CleansingConfig` 重复 | 🔴高 | workers/5-8/*/run.py |
-| 2 | run.py if/for 缺少中文注释 | 🟡中 | 全部 Worker run.py |
-| 3 | 浏览器 Worker 未显式关闭 context | 🟡中 | workers/11/run.py |
-| 4 | Worker 1 缺少批量写入安全机制 | 🔴高 | workers/1/run.py |
-| 5 | Worker 13 `_process_range` 忽略 cfg | 🟢低 | workers/13/run.py |
-| 6 | utils docstring 引用错误编号/文件名 | 🔴高 | utils/name_cn_pure.py, name_eng_pure.py, name_none_lang.py |
-| 7 | constants.py 空文件 | 🟢低 | constants.py |
-| 8 | 多个 Worker Config 含未使用字段 | 🟡中 | workers/10-12/*/run.py |
-| 9 | similarity.py 冗余私有包装函数 | 🟡中 | utils/similarity.py |
-| 10 | cn_match.py 函数排序不规范 | 🟡中 | utils/cn_match.py |
-| 11 | utils.py 私有函数缺 docstring | 🟢低 | utils/utils.py |
-| 12 | Worker 子目录 __init__.py 未导出 Config | 🟢低 | workers/*/__init__.py |
+| 编号 | 问题 | 优先级 | 涉及文件 | 状态 |
+|------|------|--------|----------|------|
+| 1 | Config 类名 `CleansingConfig` 重复 | 🔴高 | workers/5-8/*/run.py | ✅ 已修复 |
+| 2 | run.py if/for 缺少中文注释 | 🟡中 | 全部 Worker run.py | ⬜ 待处理 |
+| 3 | 浏览器 Worker 未显式关闭 context | 🟡中 | workers/11/run.py | ✅ 已修复 |
+| 4 | Worker 1 缺少批量写入安全机制 | 🔴高 | workers/1/run.py | 🟡 部分完成 |
+| 5 | Worker 13 `_process_range` 忽略 cfg | 🟢低 | workers/13/run.py | ✅ 已修复 |
+| 6 | utils docstring 引用错误编号/文件名 | 🔴高 | utils/name_cn_pure.py, name_eng_pure.py, name_none_lang.py | ✅ 已修复 |
+| 7 | constants.py 空文件 | 🟢低 | constants.py | ✅ 已修复 |
+| 8 | 多个 Worker Config 含未使用字段 | 🟡中 | workers/10-12/*/run.py | ✅ 已修复 |
+| 9 | similarity.py 冗余私有包装函数 | 🟡中 | utils/similarity.py | ✅ 已修复 |
+| 10 | cn_match.py 函数排序不规范 | 🟡中 | utils/cn_match.py | ✅ 已修复 |
+| 11 | utils.py 私有函数缺 docstring | 🟢低 | utils/utils.py | ⬜ 待处理 |
+| 12 | Worker 子目录 __init__.py 未导出 Config | 🟢低 | workers/*/__init__.py | ⬜ 待处理 |
 
 ---
 
@@ -412,20 +424,15 @@ def _task_write_db(standard_config, standard_rows, logger):
 
 @staticmethod
 def _flush_upsert_batch(repo, pending, stats, logger):
-    """分批提交，单批失败时逐条回退。"""
+    """分批提交，单批失败记录日志并跳过。"""
     if not pending:
         return
     try:
         results = repo.batch_upsert(pending)
         # ... 统计 ...
     except Exception:
-        logger.warning("  批量 upsert 失败，回退逐条重试")
-        for record in pending:
-            try:
-                result = repo.upsert(**record)
-                # ... 统计 ...
-            except Exception:
-                stats["error"] += 1
+        logger.warning("  批量 upsert 失败，跳过该批 %d 条", len(pending))
+        stats["error"] += len(pending)
     pending.clear()
 ```
 
@@ -626,56 +633,56 @@ __all__ = ["StandardWorker", "StandardConfig"]
 
 ### 3.5 优化建议优先级汇总
 
-| 优先级 | 编号 | 优化项 | 预期收益 | 实施难度 |
-|--------|------|--------|----------|----------|
-| 🔴高 | 1 | Worker 1 改为批量 upsert 🟡 部分完成 | 写入性能 3-5x | 中 |
-| 🔴高 | 4 | 修复 utils docstring 引用 | 消除误导 | 低 |
-| 🟡中 | 2 | 补充 run.py 中文注释 | 可读性 | 低（逐文件） |
-| 🟡中 | 3 | 浏览器 Worker 显式关闭 context | 资源安全 | 低 |
-| 🟡中 | 5 | 相似度去噪缓存跨线程共享 | 减少 CPU | 低 |
-| 🟡中 | 6 | 移除冗余包装函数 | 代码简洁 | 低 |
-| 🟡中 | 7 | Worker 8 清洗逻辑增强 | 数据质量 | 中 |
-| 🟡中 | 8 | 百度百科增加重试 | 匹配覆盖率 | 低 |
-| 🟡中 | 9 | 统一进度条生命周期 | 健壮性 | 低 |
-| 🟡中 | 10 | 清理未使用 Config 字段 | 可维护性 | 低 |
-| 🟡中 | 11 | 修复 cn_match.py 函数排序 | 规范合规 | 低 |
-| 🟢低 | 12 | Config 类名重命名 | 规范合规 | 低 |
-| 🟢低 | 13 | 地址解析缓存 | 性能 | 低 |
-| 🟢低 | 14 | keyset 分页优化 | 大数据集性能 | 中 |
-| 🟢低 | 15 | 补充 __init__.py 导出 | 规范合规 | 低 |
-| 🟢低 | 16 | 清理空 constants.py | 代码整洁 | 低 |
+| 优先级 | 编号 | 优化项 | 预期收益 | 实施难度 | 状态 |
+|--------|------|--------|----------|----------|------|
+| 🔴高 | 1 | Worker 1 改为批量 upsert | 写入性能 3-5x | 中 | 🟡 部分完成 |
+| 🔴高 | 4 | 修复 utils docstring 引用 | 消除误导 | 低 | ✅ 已修复 |
+| 🟡中 | 2 | 补充 run.py 中文注释 | 可读性 | 低（逐文件） | ⬜ |
+| 🟡中 | 3 | 浏览器 Worker 显式关闭 context | 资源安全 | 低 | ✅ 已修复 |
+| 🟡中 | 5 | 相似度去噪缓存跨线程共享 | 减少 CPU | 低 | ⬜ |
+| 🟡中 | 6 | 移除冗余包装函数 | 代码简洁 | 低 | ✅ 已修复 |
+| 🟡中 | 7 | Worker 8 清洗逻辑增强 | 数据质量 | 中 | ⬜ |
+| 🟡中 | 8 | 百度百科增加重试 | 匹配覆盖率 | 低 | ⬜ |
+| 🟡中 | 9 | 统一进度条生命周期 | 健壮性 | 低 | ⬜ |
+| 🟡中 | 10 | 清理未使用 Config 字段 | 可维护性 | 低 | ✅ 已修复 |
+| 🟡中 | 11 | 修复 cn_match.py 函数排序 | 规范合规 | 低 | ✅ 已修复 |
+| 🟢低 | 12 | Config 类名重命名 | 规范合规 | 低 | ✅ 已修复 |
+| 🟢低 | 13 | 地址解析缓存 | 性能 | 低 | ⬜ |
+| 🟢低 | 14 | keyset 分页优化 | 大数据集性能 | 中 | ⬜ |
+| 🟢低 | 15 | 补充 __init__.py 导出 | 规范合规 | 低 | ⬜ |
+| 🟢低 | 16 | 清理空 constants.py | 代码整洁 | 低 | ✅ 已修复 |
 
 ---
 
 ## 附录：修改建议执行路线图
 
-### 阶段一：规范合规（1-2 天）
+### 阶段一：规范合规 ✅ 已完成
 
-1. 重命名 `CleansingConfig` → 各 Worker 独立 Config 名
-2. 修复 utils docstring 中错误的 Worker 编号和文件名引用
-3. 修复 `cn_match.py` 函数排序
-4. 移除 `similarity.py` 冗余包装函数
-5. 删除空 `constants.py`
-6. 补充 `utils.py` 私有函数 docstring
+1. ✅ 重命名 `CleansingConfig` → 各 Worker 独立 Config 名
+2. ✅ 修复 utils docstring 中错误的 Worker 编号和文件名引用
+3. ✅ 修复 `cn_match.py` 函数排序
+4. ✅ 移除 `similarity.py` 冗余包装函数
+5. ✅ 删除空 `constants.py`
+6. ⬜ 补充 `utils.py` 私有函数 docstring
 
-### 阶段二：健壮性提升（2-3 天）
+### 阶段二：健壮性提升 🟡 部分完成
 
-1. Worker 1 改为批量 upsert + 逐条回退 🟡 部分完成（已统一提交 + savepoint 隔离，batch_upsert API 待补）
-2. Worker 11 浏览器 context 显式关闭
-3. 统一所有 Worker 进度条生命周期
-4. Worker 11 增加页面加载重试
-5. 移除 Worker 13 未使用的 `cfg` 参数
-6. 清理 Workers 10/11/12 未使用 Config 字段
+1. 🟡 Worker 1 改为批量 upsert，异常跳过（已统一提交 + savepoint 隔离，batch_upsert API 待补）
+2. ✅ Worker 11 浏览器 context 显式关闭
+3. ⬜ 统一所有 Worker 进度条生命周期
+4. ⬜ Worker 11 增加页面加载重试
+5. ✅ 移除 Worker 13 未使用的 `cfg` 参数
+6. ✅ 清理 Workers 10/11/12 未使用 Config 字段
 
-### 阶段三：注释与可维护性（2-3 天）
+### 阶段三：注释与可维护性
 
-1. 逐文件补充 run.py 中文注释
-2. 补充 Worker 子目录 `__init__.py` 导出
-3. 分析并增强 Worker 8 清洗逻辑
+1. ⬜ 逐文件补充 run.py 中文注释
+2. ⬜ 补充 Worker 子目录 `__init__.py` 导出
+3. ⬜ 分析并增强 Worker 8 清洗逻辑
 
 ### 阶段四：性能优化（按需）
 
-1. 相似度去噪缓存跨线程共享
-2. 地址解析缓存
-3. keyset 分页优化（需验证 ID 分布）
-4. 清洗 Worker 公共步骤模板（待逻辑稳定后）
+1. ⬜ 相似度去噪缓存跨线程共享
+2. ⬜ 地址解析缓存
+3. ⬜ keyset 分页优化（需验证 ID 分布）
+4. ⬜ 清洗 Worker 公共步骤模板（待逻辑稳定后）
