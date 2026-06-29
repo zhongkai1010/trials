@@ -19,7 +19,7 @@
 8. breakthrough         →  突破性治疗
 9. problem             →  共性问题公示
 10. implicit           →  临床试验默示许可
-11. market             →  上市药品
+11. market_drug        →  上市药品
 12. material_api       →  原料药登记
 13. material_excipient  →  药用辅料登记
 14. material_packaging →  药包材登记
@@ -241,7 +241,7 @@
 
 ---
 
-### 11. market - 上市药品
+### 11. market_drug - 上市药品
 
 | 属性         | 说明                           |
 | ------------ | ------------------------------ |
@@ -388,7 +388,7 @@ cde_accept (受理品种目录表)
 ```
 accept → accept_review → review_new → review_supplement → review_direct
 → consultation → priority → breakthrough → problem → implicit
-→ market → material_api → material_excipient → material_packaging
+→ market_drug → material_api → material_excipient → material_packaging
 → drug → conditional
 ```
 
@@ -397,7 +397,7 @@ accept → accept_review → review_new → review_supplement → review_direct
 ```
 accept → accept_review → review_new → review_supplement → review_direct
 → consultation → priority → breakthrough → problem → implicit
-→ market → material_api → material_excipient → material_packaging
+→ market_drug → material_api → material_excipient → material_packaging
 → drug → conditional
 ```
 
@@ -417,7 +417,7 @@ python main.py
 ```bash
 cd apps/cde
 python -m workers.accept
-python -m workers.market
+python -m workers.market_drug
 ```
 
 **通过批处理脚本运行**

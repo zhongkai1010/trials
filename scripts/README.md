@@ -39,7 +39,7 @@
 | `trials-spider/cde/run_cde_worker_8_breakthrough.bat`       | 突破性治疗         |
 | `trials-spider/cde/run_cde_worker_9_problem.bat`            | 共性问题公示       |
 | `trials-spider/cde/run_cde_worker_10_default.bat`           | 临床试验默示许可   |
-| `trials-spider/cde/run_cde_worker_11_market.bat`            | 上市药品目录       |
+| `trials-spider/cde/run_cde_worker_11_market_drug.bat`       | 上市药品目录       |
 | `trials-spider/cde/run_cde_worker_12_material_api.bat`      | 原料药登记         |
 | `trials-spider/cde/run_cde_worker_13_material_excipient.bat` | 药用辅料登记       |
 | `trials-spider/cde/run_cde_worker_14_material_packaging.bat` | 药包材登记         |
