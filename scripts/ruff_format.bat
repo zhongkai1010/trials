@@ -15,7 +15,7 @@ if exist "trials-web-api\.venv\Scripts\ruff.exe" (
 )
 
 set "EXIT_CODE=0"
-for %%M in (trials-cfdi-captcha trials-spider trials-web-api) do (
+for %%M in (trials-cfdi-captcha trials-spider trials-web-api trials-spider-runner) do (
   call :format_module "%%M"
   if errorlevel 1 set "EXIT_CODE=1"
 )

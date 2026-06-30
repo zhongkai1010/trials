@@ -14,3 +14,7 @@
 	path = trials-web-api
 	url = https://codeup.aliyun.com/61dbcb586112fe9819dabded/trials-web-api.git
 	branch = develop
+[submodule "trials-spider-runner"]
+	path = trials-spider-runner
+	url = https://codeup.aliyun.com/61dbcb586112fe9819dabded/trials-spider-runner.git
+	branch = develop

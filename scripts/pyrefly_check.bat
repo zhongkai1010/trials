@@ -15,7 +15,7 @@ if %ERR%==0 (
 ) else (
   echo  [pyrefly] 检查失败 ^(exit %ERR%^)
 )
-echo  配置: 各子项目 pyproject.toml ^(trials-spider / trials-web-api / trials-cfdi-captcha^)
+echo  配置: 各子项目 pyproject.toml ^(trials-spider / trials-web-api / trials-cfdi-captcha / trials-spider-runner^)
 echo ============================================================
 
 endlocal

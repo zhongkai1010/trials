@@ -31,6 +31,7 @@ MODULES: tuple[tuple[str, str], ...] = (
     ("trials-spider", "trials-spider"),
     ("trials-web-api", "trials-web-api"),
     ("trials-cfdi-captcha", "trials-cfdi-captcha"),
+    ("trials-spider-runner", "trials-spider-runner"),
 )
 
 
