@@ -2,8 +2,8 @@
 
 适用于 `database/models/` 与 `database/repositories/` 下所有 ORM 相关文件。
 
-> 详细的 Model 编写规范见 `.trae/rules/trials-spider/database-models.md`
-> 详细的 Repository 编写规范见 `.trae/rules/trials-spider/database-repositories.md`
+> 数据库访问流程见 `.agents/skills/trials-spider-sqlite/SKILL.md`。
+> Worker 中的数据库写入安全见 `.agents/skills/trials-spider-workers-structure/SKILL.md`。
 
 ## Model 要求
 

@@ -28,8 +28,12 @@
 
 ## 使用顺序
 
-1. 先根据当前修改路径匹配 `rules/` 中的通用约束。
-2. 再根据任务类型选择最贴近的 `skills/*/SKILL.md`。
+具体读取策略以 `.agents/rules/trials-monorepo-skills-read-policy.md` 为唯一维护入口。
+
+执行时遵循：
+
+1. 先按当前修改路径匹配 `rules/` 中的通用约束。
+2. 再按任务类型选择最贴近的 `skills/*/SKILL.md`。
 3. 只读取当前任务相关的 Skill，不一次性展开全部内容。
 4. 当 Rule 与 Skill 有重叠时，优先遵循更具体、更贴近业务的 Skill；Rule 作为底线约束。
 
@@ -59,10 +63,27 @@ MySQL MCP 服务建议使用环境变量：
 
 如果某个工具写在 `mcp.json` 里，但当前会话不可用，应先确认当前客户端实际读取的配置位置。
 
+## 多工具适配
+
+`.agents/` 是本项目 Agent 规范的唯一源头。Cursor、Trae 等只识别固定目录的工具，通过薄适配文件指向 `.agents/`：
+
+- Cursor：`.cursor/rules/agents.md`
+- Trae：`.trae/rules/agents.md`
+
+适配文件由脚本生成，不手动维护正文：
+
+```bash
+python scripts/sync_agent_adapters.py
+python scripts/sync_agent_adapters.py --check
+```
+
+修改规则或 Skill 时，只改 `.agents/`，再运行同步脚本更新工具入口。
+
 ## 维护原则
 
 - 避免在 Rule 和 Skill 中维护两份完整正文。
 - Rule 只保留“必须自动提醒”的摘要；完整流程放 Skill。
 - Skill 内的相互引用必须使用 `.agents/skills` 下真实存在的目录名。
 - 示例配置必须脱敏，统一放到 `mcp.example.json`。
+- Cursor / Trae 等工具目录只放适配入口或工具私有配置，不复制 `.agents` 正文。
 - 新增 Skill 后，只在本 README 补充选择原则；详细规则写在对应 `SKILL.md`。

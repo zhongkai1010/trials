@@ -1,6 +1,6 @@
 ---
 name: trials-spider-sqlite
-description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、Session 管理、Worker 中通过 database 包访问数据库。设计表或编写数据库相关代码时应先参考此技能与 rules/trials-spider 下的 Model/Repository 规范。
+description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、Session 管理、Worker 中通过 database 包访问数据库。设计表或编写数据库相关代码时应先参考此技能与 .agents/rules/trials-spider-sqlite-fields.md。
 ---
 
 # trials-spider 数据库操作规范
@@ -10,9 +10,8 @@ description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、Se
 开发调试时优先使用 **MCP SQLite** 工具；正式业务逻辑一律走 **Model + Repository**，禁止在 Worker 中写裸 SQL 或维护 `apps/*/database/` 模块。
 
 > 表字段顺序与 Python 结构化规范已提取为 Rules，见：
-> - `.trae/rules/trials-spider/database-models.md`
-> - `.trae/rules/trials-spider/database-repositories.md`
-> - `.trae/rules/trials-spider/python-code-style.md`
+> - `.agents/rules/trials-spider-sqlite-fields.md`
+> - `.agents/rules/trials-python-style.md`
 
 ---
 
@@ -194,8 +193,8 @@ def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
 ## 六、修改表结构检查清单
 
 1. MCP：`describe_table` / `read_query` 验证
-2. `database/models/<source>.py` 更新 `Column`（遵循 `database-models.md` Rule）
-3. `database/repositories/<table>.py` 补充查询/写入方法（遵循 `database-repositories.md` Rule）
+2. `database/models/<source>.py` 更新 `Column`（遵循 `.agents/rules/trials-spider-sqlite-fields.md`）
+3. `database/repositories/<table>.py` 补充查询/写入方法（遵循 `.agents/rules/trials-spider-sqlite-fields.md`）
 4. `database/models/__init__.py`、`repositories/__init__.py` 注册导出
 5. 相关应用 `main.py` 确认 `import database.models` + `create_tables()`
 
@@ -222,4 +221,4 @@ def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
 - Worker 中的数据库读写模式
 - 表结构修改流程
 
-表字段顺序参考 `.agents/rules/trials-spider-sqlite-fields.mdc`；Python 结构化与函数拆分参考 `.agents/rules/trials-python-style.md`。
+表字段顺序参考 `.agents/rules/trials-spider-sqlite-fields.md`；Python 结构化与函数拆分参考 `.agents/rules/trials-python-style.md`。

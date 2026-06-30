@@ -1,10 +1,11 @@
 ---
 name: trials-web-api-fastapi-structure-guard
-description: FastAPI 分层：routers、schemas、database/repositories、services、database/models、core、utils；新代码归位；路由不写复杂业务。新模块/巡检时用。 适用于 `trials-web-api/` 目录。
+description: FastAPI 分层与目录归位：routers/schemas/services/repositories/models/core；路由不写复杂业务。新模块、巡检、不确定文件放哪时用。HTTP 契约与 Swagger 见 trials-web-api-api-design-spec。适用于 `trials-web-api/`。
 ---
 
 # FastAPI 结构规范（精简）
 
+> **范围**：本 Skill 只管**代码放哪、层间职责**；URL/Query/响应/Swagger 见 [api-design-spec](../trials-web-api-api-design-spec/SKILL.md)，细则见 `.agents/rules/trials-web-api-api-design-spec.md`。
 ## 仓库目录要点（以当前 `app/` 为准）
 
 - `main.py`：建应用、挂载路由、中间件；不写业务。  
@@ -31,11 +32,11 @@ description: FastAPI 分层：routers、schemas、database/repositories、servic
 4. 测试代码只在 `tests/`。  
 5. Service/Repository 细则：[trials-web-api-service-layer-spec](../trials-web-api-service-layer-spec/SKILL.md)；接口 URL：[trials-web-api-api-design-spec](../trials-web-api-api-design-spec/SKILL.md)。
 
-## Depends
+## Depends（结构层）
 
-- **用**：会话、当前用户、权限、租户；**复用**分页四参或统一清洗（`app/routers/deps.py`）。  
-- **不用**：单简单 Query、一次性逻辑、纯 Body 模型、基础类型自动转换。
-
+- **用**：`get_db`、当前用户、权限、租户；分页四参 `Depends(get_pagination_params)`（`app/routers/deps.py`）。
+- **不用**：在路由里堆复杂业务、裸 SQL。
+- **筛选 ListQuery / DetailQuery 的注入写法**（`Annotated[..., Query()]` 等）归 **api-design-spec** 管，本 Skill 不展开。
 ## 新功能落地顺序
 
 models（若改表）→ schemas → repositories → services → `routers` → Alembic（若改表）。

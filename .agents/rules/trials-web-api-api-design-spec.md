@@ -22,13 +22,57 @@
 - **主键精确筛选**：对外 Query 名为 **`id`**（与响应主键字段一致），Python 形参可保留 `id_eq` 等内部名，避免与内置 `id` 冲突。
 - **与 ORM 保留字同名的筛选**（如列名 `type`）：对外 Query 名为 **`type`**，Python 形参用 `type_eq` 等避免关键字冲突。
 - 单词型字段（如 `province`、`code`）`to_camel` 后与蛇形相同，仍建议显式 `alias=to_camel(...)` 以保持风格统一、便于检索替换。
-- **可选重构**：同类筛选较多时，可用「仅承载 Query 的 Pydantic 模型 + 与 `SchemaModel` 相同的 `alias_generator`」替代逐字段 `Query`，原则不变。
+- **可选重构**：同类筛选较多时，用 **Pydantic 筛选 DTO**（`XxxListQuery` + `Field(description=...)`）+ 路由 **`Annotated[XxxListQuery, Query()] = XxxListQuery()`** 替代逐字段 `Query` 或 `Depends(XxxListQuery)`；原则不变。
 
 ## GET 参数文档（Swagger）约定
 
-- 为保证 Swagger/OpenAPI 正确展示 Query 参数 `description`，GET 筛选参数优先使用 `Query` 语义声明（逐字段 `Query(...)` 或 `Annotated[FilterDto, Query()]`）。
-- 使用 `Annotated[..., Query()]` 时，不要再同时写 `= Query()` 默认值；可使用 `= ...` 或不写默认，避免 FastAPI 断言错误：`Cannot specify FastAPI annotations in Annotated and default value together`。
-- 若当前接口仍为 `Depends(FilterDto)` 且 Swagger 未展示筛选参数描述，在本次改动范围内应顺手改为 `Query` 方案（不改变业务语义）。
+列表/详情 **筛选 Query DTO** 须在 Schema 中为每个字段写 **`Field(..., description="中文说明")`**（可与 `title` 同文）。路由侧使用 **Query Parameter Model** 注入，**禁止**对筛选 DTO 使用裸 `Depends()`——否则 Swagger 往往只显示参数名与类型，**不会**展示 `Field(description=...)`。
+
+### 标准写法（列表筛选，与分页 `Depends` 并存）
+
+筛选 DTO 定义在 `app/schemas/**`（继承 `SchemaModel` / `KeywordQueryDto`），路由参考 `app/routers/admin/trials_institution/institution.py`、`app/routers/admin/cde_trial/trial.py`：
+
+```python
+from typing import Annotated
+
+from fastapi import Depends, Query
+
+# schemas：XxxListQuery 各字段 Field(description="…")
+
+async def list_xxx_endpoint(
+    pagination: PaginationParams = Depends(get_pagination_params),
+    db: AsyncSession = Depends(get_db),
+    filters: Annotated[XxxListQuery, Query()] = XxxListQuery(),
+) -> ApiResult[PageResult[XxxRead]]:
+    ...
+```
+
+- **`Annotated[XxxListQuery, Query()]`**：声明这是一组 Query 参数模型；OpenAPI 生成 `filters`（或形参名）并引用对应 Schema，**展开后可看到各字段中文 `description`**。
+- **`= XxxListQuery()`**：仅当模型字段**均可选**时使用，作为默认值以便写在带默认值的 `pagination` / `db` 之后；**不要**写成 `= Query()`（会触发 FastAPI 断言：`Cannot specify FastAPI annotations in Annotated and default value together`）。
+- **不要**写成 `filters: XxxListQuery = Depends()`（历史写法，Swagger 筛选说明缺失）。
+
+### 详情 Query（含必填字段）
+
+必填字段的 Detail DTO **不能** `= XxxDetailQuery()`（模块加载时会校验失败）。形参放在无默认值的靠前位置，且不加模型默认：
+
+```python
+async def get_xxx_detail_endpoint(
+    query: Annotated[XxxDetailQuery, Query()],
+    db: AsyncSession = Depends(get_db),
+) -> ApiResult[XxxRead]:
+    ...
+```
+
+### `Depends` 仍用于
+
+- 分页四参：`Depends(get_pagination_params)`（`app/routers/deps.py`）
+- 数据库会话、鉴权等横切依赖
+- **不**用于承载业务筛选的 Pydantic ListQuery / DetailQuery
+
+### 改造存量接口时
+
+- 发现 `filters: XxxListQuery = Depends()` 或 `query: XxxDetailQuery = Depends()`：在本次改动范围内改为上文 **`Annotated[..., Query()]`** 写法，并确认 Schema 字段已补 `description`。
+- 分页、单字段 `Query(...)`（如 `?id=`）保持原规则；与「筛选 DTO 模型」无关的接口不必强行包一层 Pydantic。
 
 ## 响应与列表项
 
@@ -55,7 +99,7 @@
 - [ ] Path 无业务 `{id}`。
 - [ ] GET 列表含 `page` / `limit` / `order` / `sort`，且 `sort` 白名单在 Repository 层有定义。
 - [ ] GET 筛选 Query 的 **OpenAPI/URL 参数名**与响应 JSON **小驼峰**一致（含 `id`、`type` 等特殊项按上文）。
-- [ ] GET 筛选参数在 Swagger 中可见 `description`（必要时将 `Depends(FilterDto)` 调整为 `Query` 方案）。
+- [ ] GET 筛选 Query 使用 **`Annotated[XxxListQuery, Query()] = XxxListQuery()`**（详情必填 DTO 用 `Annotated[XxxDetailQuery, Query()]` 且无模型默认），**禁止**筛选 DTO 使用 `Depends()`；Swagger 展开筛选模型可见字段 `description`。
 - [ ] 列表项符合读 DTO 与 ORM 约定。
 - [ ] 响应 `Read`/详情 DTO 字段在 Swagger 中可见中文（字段带 **`description`**，不仅 `title`）。
 - [ ] 新增/修改接口返回体已使用明确响应 DTO（禁止 `ApiResult[dict]` 作为最终契约）。
