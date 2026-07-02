@@ -18,6 +18,8 @@
 
 根目录 [ruff_format.bat](ruff_format.bat) 对全部 Python 子模块依次执行 `ruff format` 与 `ruff check --fix`。
 
+根目录 [init_databases.py](init_databases.py) / [init_databases.bat](init_databases.bat) 交互式初始化与校验 `data/` 下全部 SQLite 库（按 `trials-spider` ORM 模型对齐表结构）。
+
 根目录 [pyrefly_check.bat](pyrefly_check.bat) 依次对 trials-spider、trials-web-api、trials-cfdi-captcha 执行 Pyrefly 检查（各子项目使用自己的 `pyproject.toml` 配置，而非根 `pyrefly.toml`）。可选参数与 `trials-spider/scripts/run_pyrefly_check.py` 一致，例如 `--report scripts/reports/pyrefly.txt`、`--quiet`；多模块时报告会写入 `pyrefly-<模块名>.txt`。
 
 ---
@@ -62,7 +64,6 @@
 | `trials-spider/cde_trial/run_cde_trial_worker_7_sponsor.bat`  | 申办方             |
 | `trials-spider/cde_trial/run_cde_trial_worker_8_drug.bat`     | 试验药物           |
 | `trials-spider/cde_trial/run_cde_trial_worker_9_ethics.bat`   | 伦理审查           |
-| `trials-spider/cde_trial/run_cde_trial_worker_10_statistics.bat` | 试验统计         |
 | `trials-spider/cde_trial/run_cde_trial_worker_11_archive.bat` | 归档               |
 | `trials-spider/cde_trial/run_cde_trial_worker_12_unregister.bat` | 注销             |
 | `trials-spider/cde_trial/run_cde_trial_worker_13_compare.bat` | 对比               |
@@ -110,10 +111,13 @@
 | 脚本                                                      | 说明             |
 | --------------------------------------------------------- | ---------------- |
 | `trials-spider/company/run_company.bat`                   | 申办方主爬虫     |
+| `trials-spider/company/run_company_worker_13_cde_trial_sponsor_statistics.bat` | CDE 试验申办方统计 |
 | `trials-spider/drug/run_drug.bat`                         | 药品主爬虫       |
 | `trials-spider/ethic/run_ethic.bat`                       | 伦理委员会主爬虫 |
 | `trials-spider/institution/run_institution.bat`           | 机构名称清洗     |
+| `trials-spider/institution/run_institution_worker_15_cde_trial_institution_statistics.bat` | CDE 试验机构统计 |
 | `trials-spider/investigator/run_investigator.bat`         | 研究者名称清洗   |
+| `trials-spider/investigator/run_investigator_worker_13_cde_trial_investigator_statistics.bat` | CDE 试验研究者统计 |
 | `trials-spider/region/run_regions.bat`                    | 行政区划数据     |
 | `trials-spider/synchronize/run_synchronize.bat`           | 数据同步到 MySQL |
 

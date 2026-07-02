@@ -1,6 +1,6 @@
 ---
 name: trials-spider-workers-structure
-description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/* 时必须遵循。涵盖目录结构、BaseWorker 继承、Config、步骤编排、多线程、浏览器隔离、抽象边界、数据库写入安全、workers 注册与应用 main 编排。
+description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/* 时必须遵循。涵盖目录结构、BaseWorker 继承、Config、步骤编排、多线程、浏览器隔离、抽象边界、数据库写入安全（Repository 抛异常、Worker 记日志）、workers 注册与应用 main 编排。
 ---
 
 # trials-spider Worker 开发规范
@@ -18,14 +18,14 @@ description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/
 | 并发 | `split_task_ranges` + `run_thread_pool` + Worker `@staticmethod` |
 | 抽象 | 不新增 Worker 中间基类；公共能力复用 `BaseWorker`、`utils/` 纯函数、`Repository` |
 | 浏览器 | 每线程独立 browser；`try/finally` 释放；线程内可复用 context/page |
-| 写入 | 分批提交 + 逐条回退；单批异常不丢整批数据 |
+| 写入 | 分批提交 + 逐条回退；Repository 抛异常不写日志，Worker 捕获并记录 |
 
 ## 按任务读取 Reference
 
 - 新建或重排 Worker 文件：读取 [worker-structure.md](references/worker-structure.md)。
 - 修改多线程、分页抓取、Playwright/Selenium：读取 [concurrency-browser.md](references/concurrency-browser.md)。
 - 判断是否抽基类、抽工具函数、移动 utils：读取 [abstraction-boundary.md](references/abstraction-boundary.md)。
-- 修改批量写库、upsert、异常回退：读取 [write-safety.md](references/write-safety.md)。
+- 修改批量写库、upsert、异常回退、Repository 与 Worker 日志边界：读取 [write-safety.md](references/write-safety.md)。
 
 ## 必须遵守
 
@@ -37,6 +37,7 @@ description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/
 6. 纯解析、清洗、文件处理逻辑放 `apps/<app>/utils/`；数据库访问走 `database.repositories`。
 7. 新增 Worker 后同步更新 `workers/__init__.py` 映射与应用 `main.py` 的 `_WORKER_CLASSES`。
 8. `run.py` 的 docstring、步骤、日志、`# region` 标题和普通注释默认使用简体中文。
+9. **Repository 不写日志、不吞异常**：批量写入失败由 Repository 抛出结构化异常（如 `StatisticInsertError`）；失败条数、原因、修复提示由 Worker 或 `apps/<app>/utils/` 辅助函数捕获后记录。
 
 ## 禁止模式
 
@@ -44,6 +45,7 @@ description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/
 - 新增 `task.py` 或 `_XxxPageTask` 独立任务类。
 - 在 Worker 中裸写 SQL 或引用 `apps/*/database/*`。
 - 跨线程共享 browser/context/page。
+- 在 Repository 内使用 `logger` / `loguru` 记录业务失败日志。
 - 为相似 Worker 抽取 `CategoryCleansingWorker`、`SourceExtractWorker` 等中间基类。
 
 ## 自检清单
@@ -57,6 +59,8 @@ description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/
 - [ ] 数据库使用 `database.repositories`，无 `apps/*/database`。
 - [ ] 涉及浏览器时，每线程独立创建/销毁 browser。
 - [ ] 批量写入使用分批提交 + 逐条回退。
+- [ ] Repository 批量写入失败抛结构化异常，不在 Repository 内打日志。
+- [ ] Worker（或 `utils` 辅助函数）捕获写库异常并记录失败条数、原因与修复提示。
 - [ ] `workers/__init__.py` 与应用 `main.py` 已注册新 Worker。
 
 ## 适用范围

@@ -39,7 +39,7 @@ SourceExtractWorker(BaseWorker) -> 子类看不到读取 -> 处理 -> 写入的�
 | `BaseWorker` | 生命周期、`step()`、`split_task_ranges`、`run_thread_pool`、结果聚合 | 已稳定，可继承 |
 | `common/` | 名称规范化、分类、配置加载等 | 已稳定，可调用 |
 | `apps/<app>/utils/` | 名称清洗、解析、匹配等纯函数 | 可复用 |
-| `database/repositories/` | 表级 CRUD、upsert、批量写入 | 可注入 |
+| `database/repositories/` | 表级 CRUD、upsert、批量写入；失败抛异常，不写日志 | 可注入 |
 
 当前不要新增 `CategoryCleansingWorker`、`SourceExtractWorker` 等中间基类。相似 Worker 的步骤编排重复是可接受的，优先换取单文件可读。
 
@@ -50,3 +50,4 @@ SourceExtractWorker(BaseWorker) -> 子类看不到读取 -> 处理 -> 写入的�
 - HTML 解析、名称清洗、文件处理等可以放入 utils。
 - utils 不包含线程池、`split_task_ranges`、`with self.step` 编排。
 - utils 不写裸 SQL；数据库走 Repository。
+- utils 可封装「调用 Repository + 捕获异常 + 记日志」的 Worker 侧兜底逻辑（如 `apps/cde_trial/utils/statistic_insert.py`），但不在 Repository 内打日志。

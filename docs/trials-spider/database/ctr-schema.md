@@ -16,329 +16,429 @@
 
 以下 4 个字段由 `BaseModel` 自动提供，每张表均包含：
 
-| 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|--------|----------|------|--------|------|
-| `sync_guid` | VARCHAR(36) | NOT NULL, UNIQUE | uuid4() | 同步唯一标识（UUID） |
-| `is_deleted` | INTEGER | NOT NULL | 0 | 是否删除（0=否，1=是） |
-| `created_at` | DATETIME | | CURRENT_TIMESTAMP | 创建时间 |
-| `updated_at` | DATETIME | | CURRENT_TIMESTAMP | 更新时间（自动更新） |
+
+| 字段名          | 数据类型        | 约束               | 默认值               | 说明            |
+| ------------ | ----------- | ---------------- | ----------------- | ------------- |
+| `sync_guid`  | VARCHAR(36) | NOT NULL, UNIQUE | uuid4()           | 同步唯一标识（UUID）  |
+| `is_deleted` | INTEGER     | NOT NULL         | 0                 | 是否删除（0=否，1=是） |
+| `created_at` | DATETIME    |                  | CURRENT_TIMESTAMP | 创建时间          |
+| `updated_at` | DATETIME    |                  | CURRENT_TIMESTAMP | 更新时间（自动更新）    |
+
 
 ---
 
 ## 📊 表一览
 
-| 序号 | 表名 | ORM 类 | 说明 |
-|------|------|--------|------|
-| 1 | `ctr_trial` | CTRTrial | ChiCTR 临床试验主表 |
-| 2 | `ctr_trial_ethic` | CTRTrialEthic | ChiCTR 伦理委员会表 |
-| 3 | `ctr_trial_disease` | CTRTrialDisease | ChiCTR 目标疾病表 |
-| 4 | `ctr_trial_detail` | CTRTrialDetail | ChiCTR 临床试验详情表 |
-| 5 | `ctr_trial_institution` | CTRTrialInstitution | ChiCTR 参与机构表 |
-| 6 | `ctr_trial_investigator` | CTRTrialInvestigator | ChiCTR 研究者表 |
-| 7 | `ctr_trial_change_detail` | CTRTrialChangeDetail | ChiCTR 变更详情表 |
-| 8 | `ctr_trial_change` | CTRTrialChange | ChiCTR 版本变更表 |
+
+| 序号  | 表名                                 | ORM 类                | 说明             |
+| --- | ---------------------------------- | -------------------- | -------------- |
+| 1   | `ctr_trial`                        | CTRTrial             | ChiCTR 临床试验主表  |
+| 2   | `ctr_trial_ethic`                  | CTRTrialEthic        | ChiCTR 伦理委员会表  |
+| 3   | `ctr_trial_disease`                | CTRTrialDisease      | ChiCTR 目标疾病表   |
+| 4   | `ctr_trial_detailctr_trial_detail` | CTRTrialDetail       | ChiCTR 临床试验详情表 |
+| 5   | `ctr_trial_institution`            | CTRTrialInstitution  | ChiCTR 参与机构表   |
+| 6   | `ctr_trial_investigator`           | CTRTrialInvestigator | ChiCTR 研究者表    |
+| 7   | `ctr_trial_change_detail`          | CTRTrialChangeDetail | ChiCTR 变更详情表   |
+| 8   | `ctr_trial_change`                 | CTRTrialChange       | ChiCTR 版本变更表   |
+
 
 ---
+
+
 
 ## 1. ctr_trial — ChiCTR 临床试验主表
 
+
+
 ### 字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 1 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | - | 自增主键 |
-| 2 | `registration_number` | VARCHAR | NOT NULL | - | 注册号 |
-| 3 | `research_title` | VARCHAR | | NULL | 研究标题 |
-| 4 | `institution` | VARCHAR | | NULL | 研究机构 |
-| 5 | `trial_id` | VARCHAR | | NULL | 试验ID |
-| 6 | `research_type` | VARCHAR | | NULL | 研究类型 |
-| 7 | `registration_time` | FlexibleDate | | NULL | 注册时间 |
-| 8 | `history_url` | VARCHAR | | NULL | 历史URL |
-| 9 | `is_download` | INTEGER | | 0 | 是否已下载 |
-| 10 | `is_update` | INTEGER | | 0 | 是否已更新 |
-| 11 | `delete_status` | INTEGER | | 0 | 删除状态 |
+
+| 序号  | 字段名                   | 数据类型         | 约束                         | 默认值  | 说明    |
+| --- | --------------------- | ------------ | -------------------------- | ---- | ----- |
+| 1   | `id`                  | INTEGER      | PRIMARY KEY, AUTOINCREMENT | -    | 自增主键  |
+| 2   | `registration_number` | VARCHAR      | NOT NULL                   | -    | 注册号   |
+| 3   | `research_title`      | VARCHAR      |                            | NULL | 研究标题  |
+| 4   | `institution`         | VARCHAR      |                            | NULL | 研究机构  |
+| 5   | `trial_id`            | VARCHAR      |                            | NULL | 试验ID  |
+| 6   | `research_type`       | VARCHAR      |                            | NULL | 研究类型  |
+| 7   | `registration_time`   | FlexibleDate |                            | NULL | 注册时间  |
+| 8   | `history_url`         | VARCHAR      |                            | NULL | 历史URL |
+| 9   | `is_download`         | INTEGER      |                            | 0    | 是否已下载 |
+| 10  | `is_update`           | INTEGER      |                            | 0    | 是否已更新 |
+| 11  | `delete_status`       | INTEGER      |                            | 0    | 删除状态  |
+
+
+
 
 ### 索引
 
-| 索引名 | 字段 | 类型 |
-|--------|------|------|
-| `idx_ctr_trial_delete_status` | `delete_status` | 普通 |
-| `idx_ctr_trial_is_download` | `is_download` | 普通 |
+
+| 索引名                                        | 字段                    | 类型     |
+| ------------------------------------------ | --------------------- | ------ |
+| `idx_ctr_trial_delete_status`              | `delete_status`       | 普通     |
+| `idx_ctr_trial_is_download`                | `is_download`         | 普通     |
 | `idx_ctr_trial_registration_number_unique` | `registration_number` | UNIQUE |
 
+
 ---
+
+
 
 ## 2. ctr_trial_ethic — ChiCTR 伦理委员会表
 
+
+
 ### 字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 1 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | - | 自增主键 |
-| 2 | `registration_number` | VARCHAR | NOT NULL | - | 注册号 |
-| 3 | `ethic_committee_name` | VARCHAR | | NULL | 伦理委员会名称(中文) |
-| 4 | `ethic_committee_name_en` | VARCHAR | | NULL | 伦理委员会名称(英文) |
-| 5 | `ethic_committee_approved` | VARCHAR | | NULL | 伦理委员会批准(中文) |
-| 6 | `ethic_committee_approved_en` | VARCHAR | | NULL | 伦理委员会批准(英文) |
-| 7 | `ethic_committee_no` | VARCHAR | | NULL | 伦理委员会批件号 |
-| 8 | `ethic_committee_file` | VARCHAR | | NULL | 伦理委员会批件文件 |
-| 9 | `ethic_committee_approval_date` | VARCHAR | | NULL | 伦理委员会批准日期 |
-| 10 | `ethic_committee_contact_name` | VARCHAR | | NULL | 伦理委员会联系人(中文) |
-| 11 | `ethic_committee_contact_name_en` | VARCHAR | | NULL | 伦理委员会联系人(英文) |
-| 12 | `ethic_committee_contact_address` | VARCHAR | | NULL | 伦理委员会联系地址(中文) |
-| 13 | `ethic_committee_contact_address_en` | VARCHAR | | NULL | 伦理委员会联系地址(英文) |
-| 14 | `ethic_committee_contact_phone` | VARCHAR | | NULL | 伦理委员会联系电话 |
-| 15 | `ethic_committee_contact_email` | VARCHAR | | NULL | 伦理委员会联系邮箱 |
+
+| 序号  | 字段名                                  | 数据类型    | 约束                         | 默认值  | 说明            |
+| --- | ------------------------------------ | ------- | -------------------------- | ---- | ------------- |
+| 1   | `id`                                 | INTEGER | PRIMARY KEY, AUTOINCREMENT | -    | 自增主键          |
+| 2   | `registration_number`                | VARCHAR | NOT NULL                   | -    | 注册号           |
+| 3   | `ethic_committee_name`               | VARCHAR |                            | NULL | 伦理委员会名称(中文)   |
+| 4   | `ethic_committee_name_en`            | VARCHAR |                            | NULL | 伦理委员会名称(英文)   |
+| 5   | `ethic_committee_approved`           | VARCHAR |                            | NULL | 伦理委员会批准(中文)   |
+| 6   | `ethic_committee_approved_en`        | VARCHAR |                            | NULL | 伦理委员会批准(英文)   |
+| 7   | `ethic_committee_no`                 | VARCHAR |                            | NULL | 伦理委员会批件号      |
+| 8   | `ethic_committee_file`               | VARCHAR |                            | NULL | 伦理委员会批件文件     |
+| 9   | `ethic_committee_approval_date`      | VARCHAR |                            | NULL | 伦理委员会批准日期     |
+| 10  | `ethic_committee_contact_name`       | VARCHAR |                            | NULL | 伦理委员会联系人(中文)  |
+| 11  | `ethic_committee_contact_name_en`    | VARCHAR |                            | NULL | 伦理委员会联系人(英文)  |
+| 12  | `ethic_committee_contact_address`    | VARCHAR |                            | NULL | 伦理委员会联系地址(中文) |
+| 13  | `ethic_committee_contact_address_en` | VARCHAR |                            | NULL | 伦理委员会联系地址(英文) |
+| 14  | `ethic_committee_contact_phone`      | VARCHAR |                            | NULL | 伦理委员会联系电话     |
+| 15  | `ethic_committee_contact_email`      | VARCHAR |                            | NULL | 伦理委员会联系邮箱     |
+
+
+
 
 ### 索引
 
-| 索引名 | 字段 | 类型 |
-|--------|------|------|
-| `idx_ctr_trial_ethic_registration_number` | `registration_number` | 普通 |
-| `idx_ctr_trial_ethic_unique` | `registration_number`, `ethic_committee_name` | UNIQUE |
+
+| 索引名                                       | 字段                                            | 类型     |
+| ----------------------------------------- | --------------------------------------------- | ------ |
+| `idx_ctr_trial_ethic_registration_number` | `registration_number`                         | 普通     |
+| `idx_ctr_trial_ethic_unique`              | `registration_number`, `ethic_committee_name` | UNIQUE |
+
 
 ---
+
+
 
 ## 3. ctr_trial_disease — ChiCTR 目标疾病表
 
+
+
 ### 字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 1 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | - | 自增主键 |
-| 2 | `registration_number` | VARCHAR | NOT NULL | - | 注册号 |
-| 3 | `target_disease` | VARCHAR | | NULL | 目标疾病(中文) |
-| 4 | `target_disease_en` | VARCHAR | | NULL | 目标疾病(英文) |
-| 5 | `target_disease_code` | VARCHAR | | NULL | 目标疾病代码(中文) |
-| 6 | `target_disease_code_en` | VARCHAR | | NULL | 目标疾病代码(英文) |
-| 7 | `is_update` | INTEGER | NOT NULL | 0 | 是否已更新 |
-| 8 | `delete_status` | INTEGER | NOT NULL | 0 | 删除状态 |
+
+| 序号  | 字段名                      | 数据类型    | 约束                         | 默认值  | 说明         |
+| --- | ------------------------ | ------- | -------------------------- | ---- | ---------- |
+| 1   | `id`                     | INTEGER | PRIMARY KEY, AUTOINCREMENT | -    | 自增主键       |
+| 2   | `registration_number`    | VARCHAR | NOT NULL                   | -    | 注册号        |
+| 3   | `target_disease`         | VARCHAR |                            | NULL | 目标疾病(中文)   |
+| 4   | `target_disease_en`      | VARCHAR |                            | NULL | 目标疾病(英文)   |
+| 5   | `target_disease_code`    | VARCHAR |                            | NULL | 目标疾病代码(中文) |
+| 6   | `target_disease_code_en` | VARCHAR |                            | NULL | 目标疾病代码(英文) |
+| 7   | `is_update`              | INTEGER | NOT NULL                   | 0    | 是否已更新      |
+| 8   | `delete_status`          | INTEGER | NOT NULL                   | 0    | 删除状态       |
+
+
+
 
 ### 索引
 
-| 索引名 | 字段 | 类型 |
-|--------|------|------|
-| `idx_ctr_trial_disease_registration_number` | `registration_number` | 普通 |
-| `idx_ctr_trial_disease_unique` | `registration_number`, `target_disease` | UNIQUE |
+
+| 索引名                                         | 字段                                      | 类型     |
+| ------------------------------------------- | --------------------------------------- | ------ |
+| `idx_ctr_trial_disease_registration_number` | `registration_number`                   | 普通     |
+| `idx_ctr_trial_disease_unique`              | `registration_number`, `target_disease` | UNIQUE |
+
 
 ---
+
+
 
 ## 4. ctr_trial_detail — ChiCTR 临床试验详情表
 
+
+
 ### 字段
+
+
 
 #### 基本信息字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 1 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | - | 自增主键 |
-| 2 | `registration_number` | VARCHAR | NOT NULL | - | 注册号 |
-| 3 | `last_refreshed_date` | VARCHAR | | NULL | 最后刷新日期 |
-| 4 | `registration_date` | VARCHAR | | NULL | 注册日期 |
-| 5 | `registration_status` | VARCHAR | | NULL | 注册状态(中文) |
-| 6 | `registration_status_en` | VARCHAR | | NULL | 注册状态(英文) |
+
+| 序号  | 字段名                      | 数据类型    | 约束                         | 默认值  | 说明       |
+| --- | ------------------------ | ------- | -------------------------- | ---- | -------- |
+| 1   | `id`                     | INTEGER | PRIMARY KEY, AUTOINCREMENT | -    | 自增主键     |
+| 2   | `registration_number`    | VARCHAR | NOT NULL                   | -    | 注册号      |
+| 3   | `last_refreshed_date`    | VARCHAR |                            | NULL | 最后刷新日期   |
+| 4   | `registration_date`      | VARCHAR |                            | NULL | 注册日期     |
+| 5   | `registration_status`    | VARCHAR |                            | NULL | 注册状态(中文) |
+| 6   | `registration_status_en` | VARCHAR |                            | NULL | 注册状态(英文) |
+
+
+
 
 #### 标题相关字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 7 | `public_title` | VARCHAR | | NULL | 公开标题(中文) |
-| 8 | `public_title_en` | VARCHAR | | NULL | 公开标题(英文) |
-| 9 | `english_acronym` | VARCHAR | | NULL | 英文缩写(中文) |
-| 10 | `english_acronym_en` | VARCHAR | | NULL | 英文缩写(英文) |
-| 11 | `scientific_title` | VARCHAR | | NULL | 科学标题(中文) |
-| 12 | `scientific_title_en` | VARCHAR | | NULL | 科学标题(英文) |
-| 13 | `study_subject_id` | VARCHAR | | NULL | 研究受试者ID |
+
+| 序号  | 字段名                   | 数据类型    | 约束  | 默认值  | 说明       |
+| --- | --------------------- | ------- | --- | ---- | -------- |
+| 7   | `public_title`        | VARCHAR |     | NULL | 公开标题(中文) |
+| 8   | `public_title_en`     | VARCHAR |     | NULL | 公开标题(英文) |
+| 9   | `english_acronym`     | VARCHAR |     | NULL | 英文缩写(中文) |
+| 10  | `english_acronym_en`  | VARCHAR |     | NULL | 英文缩写(英文) |
+| 11  | `scientific_title`    | VARCHAR |     | NULL | 科学标题(中文) |
+| 12  | `scientific_title_en` | VARCHAR |     | NULL | 科学标题(英文) |
+| 13  | `study_subject_id`    | VARCHAR |     | NULL | 研究受试者ID  |
+
+
+
 
 #### 申请人信息字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 14 | `applicant` | VARCHAR | | NULL | 申请人(中文) |
-| 15 | `applicant_en` | VARCHAR | | NULL | 申请人(英文) |
-| 16 | `study_leader` | VARCHAR | | NULL | 研究负责人(中文) |
-| 17 | `study_leader_en` | VARCHAR | | NULL | 研究负责人(英文) |
-| 18 | `applicant_phone` | VARCHAR | | NULL | 申请人电话 |
-| 19 | `study_leader_phone` | VARCHAR | | NULL | 研究负责人电话 |
-| 20 | `applicant_fax` | VARCHAR | | NULL | 申请人传真 |
-| 21 | `study_leader_fax` | VARCHAR | | NULL | 研究负责人传真 |
-| 22 | `applicant_email` | VARCHAR | | NULL | 申请人邮箱 |
-| 23 | `study_leader_email` | VARCHAR | | NULL | 研究负责人邮箱 |
-| 24 | `applicant_website` | VARCHAR | | NULL | 申请人网站 |
-| 25 | `study_leader_website` | VARCHAR | | NULL | 研究负责人网站 |
-| 26 | `applicant_address` | VARCHAR | | NULL | 申请人地址(中文) |
-| 27 | `applicant_address_en` | VARCHAR | | NULL | 申请人地址(英文) |
-| 28 | `study_leader_address` | VARCHAR | | NULL | 研究负责人地址(中文) |
-| 29 | `study_leader_address_en` | VARCHAR | | NULL | 研究负责人地址(英文) |
-| 30 | `applicant_postcode` | VARCHAR | | NULL | 申请人邮编 |
-| 31 | `study_leader_postcode` | VARCHAR | | NULL | 研究负责人邮编 |
-| 32 | `applicant_institution` | VARCHAR | | NULL | 申请人单位(中文) |
-| 33 | `applicant_institution_en` | VARCHAR | | NULL | 申请人单位(英文) |
-| 34 | `leader_affiliation` | VARCHAR | | NULL | 负责人所属单位(中文) |
-| 35 | `leader_affiliation_en` | VARCHAR | | NULL | 负责人所属单位(英文) |
+
+| 序号  | 字段名                        | 数据类型    | 约束  | 默认值  | 说明          |
+| --- | -------------------------- | ------- | --- | ---- | ----------- |
+| 14  | `applicant`                | VARCHAR |     | NULL | 申请人(中文)     |
+| 15  | `applicant_en`             | VARCHAR |     | NULL | 申请人(英文)     |
+| 16  | `study_leader`             | VARCHAR |     | NULL | 研究负责人(中文)   |
+| 17  | `study_leader_en`          | VARCHAR |     | NULL | 研究负责人(英文)   |
+| 18  | `applicant_phone`          | VARCHAR |     | NULL | 申请人电话       |
+| 19  | `study_leader_phone`       | VARCHAR |     | NULL | 研究负责人电话     |
+| 20  | `applicant_fax`            | VARCHAR |     | NULL | 申请人传真       |
+| 21  | `study_leader_fax`         | VARCHAR |     | NULL | 研究负责人传真     |
+| 22  | `applicant_email`          | VARCHAR |     | NULL | 申请人邮箱       |
+| 23  | `study_leader_email`       | VARCHAR |     | NULL | 研究负责人邮箱     |
+| 24  | `applicant_website`        | VARCHAR |     | NULL | 申请人网站       |
+| 25  | `study_leader_website`     | VARCHAR |     | NULL | 研究负责人网站     |
+| 26  | `applicant_address`        | VARCHAR |     | NULL | 申请人地址(中文)   |
+| 27  | `applicant_address_en`     | VARCHAR |     | NULL | 申请人地址(英文)   |
+| 28  | `study_leader_address`     | VARCHAR |     | NULL | 研究负责人地址(中文) |
+| 29  | `study_leader_address_en`  | VARCHAR |     | NULL | 研究负责人地址(英文) |
+| 30  | `applicant_postcode`       | VARCHAR |     | NULL | 申请人邮编       |
+| 31  | `study_leader_postcode`    | VARCHAR |     | NULL | 研究负责人邮编     |
+| 32  | `applicant_institution`    | VARCHAR |     | NULL | 申请人单位(中文)   |
+| 33  | `applicant_institution_en` | VARCHAR |     | NULL | 申请人单位(英文)   |
+| 34  | `leader_affiliation`       | VARCHAR |     | NULL | 负责人所属单位(中文) |
+| 35  | `leader_affiliation_en`    | VARCHAR |     | NULL | 负责人所属单位(英文) |
+
+
+
 
 #### 伦理委员会信息字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 36 | `ethic_committee_approved` | VARCHAR | | NULL | 伦理委员会批准(中文) |
-| 37 | `ethic_committee_approved_en` | VARCHAR | | NULL | 伦理委员会批准(英文) |
-| 38 | `ethic_committee_no` | VARCHAR | | NULL | 伦理委员会批件号 |
-| 39 | `ethic_committee_file` | VARCHAR | | NULL | 伦理委员会批件文件 |
-| 40 | `ethic_committee_name` | VARCHAR | | NULL | 伦理委员会名称(中文) |
-| 41 | `ethic_committee_name_en` | VARCHAR | | NULL | 伦理委员会名称(英文) |
-| 42 | `ethic_committee_approval_date` | VARCHAR | | NULL | 伦理委员会批准日期 |
-| 43 | `ethic_committee_contact_name` | VARCHAR | | NULL | 伦理委员会联系人(中文) |
-| 44 | `ethic_committee_contact_name_en` | VARCHAR | | NULL | 伦理委员会联系人(英文) |
-| 45 | `ethic_committee_contact_address` | VARCHAR | | NULL | 伦理委员会联系地址(中文) |
-| 46 | `ethic_committee_contact_address_en` | VARCHAR | | NULL | 伦理委员会联系地址(英文) |
-| 47 | `ethic_committee_contact_phone` | VARCHAR | | NULL | 伦理委员会联系电话 |
-| 48 | `ethic_committee_contact_email` | VARCHAR | | NULL | 伦理委员会联系邮箱 |
+
+| 序号  | 字段名                                  | 数据类型    | 约束  | 默认值  | 说明            |
+| --- | ------------------------------------ | ------- | --- | ---- | ------------- |
+| 36  | `ethic_committee_approved`           | VARCHAR |     | NULL | 伦理委员会批准(中文)   |
+| 37  | `ethic_committee_approved_en`        | VARCHAR |     | NULL | 伦理委员会批准(英文)   |
+| 38  | `ethic_committee_no`                 | VARCHAR |     | NULL | 伦理委员会批件号      |
+| 39  | `ethic_committee_file`               | VARCHAR |     | NULL | 伦理委员会批件文件     |
+| 40  | `ethic_committee_name`               | VARCHAR |     | NULL | 伦理委员会名称(中文)   |
+| 41  | `ethic_committee_name_en`            | VARCHAR |     | NULL | 伦理委员会名称(英文)   |
+| 42  | `ethic_committee_approval_date`      | VARCHAR |     | NULL | 伦理委员会批准日期     |
+| 43  | `ethic_committee_contact_name`       | VARCHAR |     | NULL | 伦理委员会联系人(中文)  |
+| 44  | `ethic_committee_contact_name_en`    | VARCHAR |     | NULL | 伦理委员会联系人(英文)  |
+| 45  | `ethic_committee_contact_address`    | VARCHAR |     | NULL | 伦理委员会联系地址(中文) |
+| 46  | `ethic_committee_contact_address_en` | VARCHAR |     | NULL | 伦理委员会联系地址(英文) |
+| 47  | `ethic_committee_contact_phone`      | VARCHAR |     | NULL | 伦理委员会联系电话     |
+| 48  | `ethic_committee_contact_email`      | VARCHAR |     | NULL | 伦理委员会联系邮箱     |
+
+
+
 
 #### 赞助商和资金来源字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 49 | `primary_sponsor` | VARCHAR | | NULL | 主要申办方(中文) |
-| 50 | `primary_sponsor_en` | VARCHAR | | NULL | 主要申办方(英文) |
-| 51 | `primary_sponsor_address` | VARCHAR | | NULL | 主要申办方地址(中文) |
-| 52 | `primary_sponsor_address_en` | VARCHAR | | NULL | 主要申办方地址(英文) |
-| 53 | `secondary_sponsor` | VARCHAR | | NULL | 副申办方 |
-| 54 | `funding_source` | VARCHAR | | NULL | 资金来源(中文) |
-| 55 | `funding_source_en` | VARCHAR | | NULL | 资金来源(英文) |
+
+| 序号  | 字段名                          | 数据类型    | 约束  | 默认值  | 说明          |
+| --- | ---------------------------- | ------- | --- | ---- | ----------- |
+| 49  | `primary_sponsor`            | VARCHAR |     | NULL | 主要申办方(中文)   |
+| 50  | `primary_sponsor_en`         | VARCHAR |     | NULL | 主要申办方(英文)   |
+| 51  | `primary_sponsor_address`    | VARCHAR |     | NULL | 主要申办方地址(中文) |
+| 52  | `primary_sponsor_address_en` | VARCHAR |     | NULL | 主要申办方地址(英文) |
+| 53  | `secondary_sponsor`          | VARCHAR |     | NULL | 副申办方        |
+| 54  | `funding_source`             | VARCHAR |     | NULL | 资金来源(中文)    |
+| 55  | `funding_source_en`          | VARCHAR |     | NULL | 资金来源(英文)    |
+
+
+
 
 #### 研究相关信息字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 56 | `target_disease` | VARCHAR | | NULL | 目标疾病(中文) |
-| 57 | `target_disease_en` | VARCHAR | | NULL | 目标疾病(英文) |
-| 58 | `target_disease_code` | VARCHAR | | NULL | 目标疾病代码(中文) |
-| 59 | `target_disease_code_en` | VARCHAR | | NULL | 目标疾病代码(英文) |
-| 60 | `study_type` | VARCHAR | | NULL | 研究类型(中文) |
-| 61 | `study_type_en` | VARCHAR | | NULL | 研究类型(英文) |
-| 62 | `study_phase` | VARCHAR | | NULL | 研究分期(中文) |
-| 63 | `study_phase_en` | VARCHAR | | NULL | 研究分期(英文) |
-| 64 | `study_design` | TEXT | | NULL | 研究设计(中文) |
-| 65 | `study_design_en` | TEXT | | NULL | 研究设计(英文) |
-| 66 | `study_objectives` | TEXT | | NULL | 研究目标(中文) |
-| 67 | `study_objectives_en` | TEXT | | NULL | 研究目标(英文) |
-| 68 | `treatment_description` | TEXT | | NULL | 治疗说明(中文) |
-| 69 | `treatment_description_en` | TEXT | | NULL | 治疗说明(英文) |
-| 70 | `inclusion_criteria` | TEXT | | NULL | 纳入标准(中文) |
-| 71 | `inclusion_criteria_en` | TEXT | | NULL | 纳入标准(英文) |
-| 72 | `exclusion_criteria` | TEXT | | NULL | 排除标准(中文) |
-| 73 | `exclusion_criteria_en` | TEXT | | NULL | 排除标准(英文) |
+
+| 序号  | 字段名                        | 数据类型    | 约束  | 默认值  | 说明         |
+| --- | -------------------------- | ------- | --- | ---- | ---------- |
+| 56  | `target_disease`           | VARCHAR |     | NULL | 目标疾病(中文)   |
+| 57  | `target_disease_en`        | VARCHAR |     | NULL | 目标疾病(英文)   |
+| 58  | `target_disease_code`      | VARCHAR |     | NULL | 目标疾病代码(中文) |
+| 59  | `target_disease_code_en`   | VARCHAR |     | NULL | 目标疾病代码(英文) |
+| 60  | `study_type`               | VARCHAR |     | NULL | 研究类型(中文)   |
+| 61  | `study_type_en`            | VARCHAR |     | NULL | 研究类型(英文)   |
+| 62  | `study_phase`              | VARCHAR |     | NULL | 研究分期(中文)   |
+| 63  | `study_phase_en`           | VARCHAR |     | NULL | 研究分期(英文)   |
+| 64  | `study_design`             | TEXT    |     | NULL | 研究设计(中文)   |
+| 65  | `study_design_en`          | TEXT    |     | NULL | 研究设计(英文)   |
+| 66  | `study_objectives`         | TEXT    |     | NULL | 研究目标(中文)   |
+| 67  | `study_objectives_en`      | TEXT    |     | NULL | 研究目标(英文)   |
+| 68  | `treatment_description`    | TEXT    |     | NULL | 治疗说明(中文)   |
+| 69  | `treatment_description_en` | TEXT    |     | NULL | 治疗说明(英文)   |
+| 70  | `inclusion_criteria`       | TEXT    |     | NULL | 纳入标准(中文)   |
+| 71  | `inclusion_criteria_en`    | TEXT    |     | NULL | 纳入标准(英文)   |
+| 72  | `exclusion_criteria`       | TEXT    |     | NULL | 排除标准(中文)   |
+| 73  | `exclusion_criteria_en`    | TEXT    |     | NULL | 排除标准(英文)   |
+
+
+
 
 #### 时间相关字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 74 | `study_execution_start_time` | VARCHAR | | NULL | 研究执行开始时间 |
-| 75 | `study_execution_end_time` | VARCHAR | | NULL | 研究执行结束时间 |
-| 76 | `recruiting_start_time` | VARCHAR | | NULL | 招募开始时间 |
-| 77 | `recruiting_end_time` | VARCHAR | | NULL | 招募结束时间 |
+
+| 序号  | 字段名                          | 数据类型    | 约束  | 默认值  | 说明       |
+| --- | ---------------------------- | ------- | --- | ---- | -------- |
+| 74  | `study_execution_start_time` | VARCHAR |     | NULL | 研究执行开始时间 |
+| 75  | `study_execution_end_time`   | VARCHAR |     | NULL | 研究执行结束时间 |
+| 76  | `recruiting_start_time`      | VARCHAR |     | NULL | 招募开始时间   |
+| 77  | `recruiting_end_time`        | VARCHAR |     | NULL | 招募结束时间   |
+
+
+
 
 #### JSON 格式字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 78 | `interventions` | TEXT | | NULL | 干预措施（JSON 格式） |
-| 79 | `recruitment_locations` | TEXT | | NULL | 招募地点（JSON 格式） |
-| 80 | `outcomes` | TEXT | | NULL | 结局指标（JSON 格式） |
-| 81 | `sample_collection` | TEXT | | NULL | 样本采集（JSON 格式） |
+
+| 序号  | 字段名                     | 数据类型 | 约束  | 默认值  | 说明            |
+| --- | ----------------------- | ---- | --- | ---- | ------------- |
+| 78  | `interventions`         | TEXT |     | NULL | 干预措施（JSON 格式） |
+| 79  | `recruitment_locations` | TEXT |     | NULL | 招募地点（JSON 格式） |
+| 80  | `outcomes`              | TEXT |     | NULL | 结局指标（JSON 格式） |
+| 81  | `sample_collection`     | TEXT |     | NULL | 样本采集（JSON 格式） |
+
+
+
 
 #### 其他研究信息字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 82 | `recruiting_status` | VARCHAR | | NULL | 招募状态(中文) |
-| 83 | `recruiting_status_en` | VARCHAR | | NULL | 招募状态(英文) |
-| 84 | `participant_age` | VARCHAR | | NULL | 参与者年龄 |
-| 85 | `gender` | VARCHAR | | NULL | 性别 |
-| 86 | `randomization_method` | VARCHAR | | NULL | 随机化方法(中文) |
-| 87 | `randomization_method_en` | VARCHAR | | NULL | 随机化方法(英文) |
-| 88 | `result_publication` | VARCHAR | | NULL | 结果发表 |
-| 89 | `blinding` | VARCHAR | | NULL | 盲法(中文) |
-| 90 | `blinding_en` | VARCHAR | | NULL | 盲法(英文) |
-| 91 | `final_results` | TEXT | | NULL | 最终结果(中文) |
-| 92 | `final_results_en` | TEXT | | NULL | 最终结果(英文) |
-| 93 | `ipd_sharing` | VARCHAR | | NULL | IPD共享(中文) |
-| 94 | `ipd_sharing_method` | VARCHAR | | NULL | IPD共享方式(中文) |
-| 95 | `ipd_sharing_method_en` | VARCHAR | | NULL | IPD共享方式(英文) |
-| 96 | `data_management` | VARCHAR | | NULL | 数据管理(中文) |
-| 97 | `data_management_en` | VARCHAR | | NULL | 数据管理(英文) |
-| 98 | `safety_committee` | VARCHAR | | NULL | 安全委员会(中文) |
-| 99 | `safety_committee_en` | VARCHAR | | NULL | 安全委员会(英文) |
-| 100 | `is_parsed` | INTEGER | | 0 | 是否已解析（0=未解析，1=已解析） |
+
+| 序号  | 字段名                       | 数据类型    | 约束  | 默认值  | 说明                 |
+| --- | ------------------------- | ------- | --- | ---- | ------------------ |
+| 82  | `recruiting_status`       | VARCHAR |     | NULL | 招募状态(中文)           |
+| 83  | `recruiting_status_en`    | VARCHAR |     | NULL | 招募状态(英文)           |
+| 84  | `participant_age`         | VARCHAR |     | NULL | 参与者年龄              |
+| 85  | `gender`                  | VARCHAR |     | NULL | 性别                 |
+| 86  | `randomization_method`    | VARCHAR |     | NULL | 随机化方法(中文)          |
+| 87  | `randomization_method_en` | VARCHAR |     | NULL | 随机化方法(英文)          |
+| 88  | `result_publication`      | VARCHAR |     | NULL | 结果发表               |
+| 89  | `blinding`                | VARCHAR |     | NULL | 盲法(中文)             |
+| 90  | `blinding_en`             | VARCHAR |     | NULL | 盲法(英文)             |
+| 91  | `final_results`           | TEXT    |     | NULL | 最终结果(中文)           |
+| 92  | `final_results_en`        | TEXT    |     | NULL | 最终结果(英文)           |
+| 93  | `ipd_sharing`             | VARCHAR |     | NULL | IPD共享(中文)          |
+| 94  | `ipd_sharing_method`      | VARCHAR |     | NULL | IPD共享方式(中文)        |
+| 95  | `ipd_sharing_method_en`   | VARCHAR |     | NULL | IPD共享方式(英文)        |
+| 96  | `data_management`         | VARCHAR |     | NULL | 数据管理(中文)           |
+| 97  | `data_management_en`      | VARCHAR |     | NULL | 数据管理(英文)           |
+| 98  | `safety_committee`        | VARCHAR |     | NULL | 安全委员会(中文)          |
+| 99  | `safety_committee_en`     | VARCHAR |     | NULL | 安全委员会(英文)          |
+| 100 | `is_parsed`               | INTEGER |     | 0    | 是否已解析（0=未解析，1=已解析） |
+
+
+
 
 ### 索引
 
-| 索引名 | 字段 | 类型 |
-|--------|------|------|
-| `idx_ctr_trial_detail_is_parsed` | `is_parsed` | 普通 |
-| `idx_ctr_trial_detail_last_refreshed_date` | `last_refreshed_date` | 普通 |
-| `idx_ctr_trial_detail_registration_date` | `registration_date` | 普通 |
-| `idx_ctr_trial_detail_registration_number` | `registration_number` | 普通 |
+
+| 索引名                                               | 字段                    | 类型     |
+| ------------------------------------------------- | --------------------- | ------ |
+| `idx_ctr_trial_detail_is_parsed`                  | `is_parsed`           | 普通     |
+| `idx_ctr_trial_detail_last_refreshed_date`        | `last_refreshed_date` | 普通     |
+| `idx_ctr_trial_detail_registration_date`          | `registration_date`   | 普通     |
+| `idx_ctr_trial_detail_registration_number`        | `registration_number` | 普通     |
 | `idx_ctr_trial_detail_registration_number_unique` | `registration_number` | UNIQUE |
 
+
 ---
+
+
 
 ## 5. ctr_trial_institution — ChiCTR 参与机构表
 
+
+
 ### 字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 1 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | - | 自增主键 |
-| 2 | `registration_number` | VARCHAR | NOT NULL | - | 注册号 |
-| 3 | `institution_name` | VARCHAR | NOT NULL | - | 机构名称 |
-| 4 | `organization_level` | VARCHAR | | NULL | 机构级别 |
-| 5 | `country` | VARCHAR | | NULL | 国家 |
-| 6 | `province` | VARCHAR | | NULL | 省 |
-| 7 | `city` | VARCHAR | | NULL | 市 |
-| 8 | `district` | VARCHAR | | NULL | 区 |
-| 9 | `address` | VARCHAR | | NULL | 详细地址 |
-| 10 | `is_lead_unit` | INTEGER | NOT NULL | 0 | 是否牵头单位 |
+
+| 序号  | 字段名                   | 数据类型    | 约束                         | 默认值  | 说明     |
+| --- | --------------------- | ------- | -------------------------- | ---- | ------ |
+| 1   | `id`                  | INTEGER | PRIMARY KEY, AUTOINCREMENT | -    | 自增主键   |
+| 2   | `registration_number` | VARCHAR | NOT NULL                   | -    | 注册号    |
+| 3   | `institution_name`    | VARCHAR | NOT NULL                   | -    | 机构名称   |
+| 4   | `organization_level`  | VARCHAR |                            | NULL | 机构级别   |
+| 5   | `country`             | VARCHAR |                            | NULL | 国家     |
+| 6   | `province`            | VARCHAR |                            | NULL | 省      |
+| 7   | `city`                | VARCHAR |                            | NULL | 市      |
+| 8   | `district`            | VARCHAR |                            | NULL | 区      |
+| 9   | `address`             | VARCHAR |                            | NULL | 详细地址   |
+| 10  | `is_lead_unit`        | INTEGER | NOT NULL                   | 0    | 是否牵头单位 |
+
+
+
 
 ### 索引
 
-| 索引名 | 字段 | 类型 |
-|--------|------|------|
-| `idx_ctr_trial_institution_institution_name` | `institution_name` | 普通 |
-| `idx_ctr_trial_institution_registration_number` | `registration_number` | 普通 |
-| `idx_ctr_trial_institution_unique` | `registration_number`, `institution_name` | UNIQUE |
+
+| 索引名                                             | 字段                                        | 类型     |
+| ----------------------------------------------- | ----------------------------------------- | ------ |
+| `idx_ctr_trial_institution_institution_name`    | `institution_name`                        | 普通     |
+| `idx_ctr_trial_institution_registration_number` | `registration_number`                     | 普通     |
+| `idx_ctr_trial_institution_unique`              | `registration_number`, `institution_name` | UNIQUE |
+
 
 ---
+
+
 
 ## 6. ctr_trial_investigator — ChiCTR 研究者表
 
+
+
 ### 字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 1 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | - | 自增主键 |
-| 2 | `registration_number` | VARCHAR | NOT NULL | - | 注册号 |
-| 3 | `institution_name` | VARCHAR | | NULL | 机构名称 |
-| 4 | `investigator_name` | VARCHAR | | NULL | 研究者姓名 |
-| 5 | `phone` | VARCHAR | | NULL | 电话 |
-| 6 | `fax` | VARCHAR | | NULL | 传真 |
-| 7 | `email` | VARCHAR | | NULL | 邮箱 |
-| 8 | `country` | VARCHAR | | NULL | 国家 |
-| 9 | `province` | VARCHAR | | NULL | 省 |
-| 10 | `city` | VARCHAR | | NULL | 市 |
-| 11 | `district` | VARCHAR | | NULL | 区 |
-| 12 | `address` | VARCHAR | | NULL | 详细地址 |
+
+| 序号  | 字段名                   | 数据类型    | 约束                         | 默认值  | 说明    |
+| --- | --------------------- | ------- | -------------------------- | ---- | ----- |
+| 1   | `id`                  | INTEGER | PRIMARY KEY, AUTOINCREMENT | -    | 自增主键  |
+| 2   | `registration_number` | VARCHAR | NOT NULL                   | -    | 注册号   |
+| 3   | `institution_name`    | VARCHAR |                            | NULL | 机构名称  |
+| 4   | `investigator_name`   | VARCHAR |                            | NULL | 研究者姓名 |
+| 5   | `phone`               | VARCHAR |                            | NULL | 电话    |
+| 6   | `fax`                 | VARCHAR |                            | NULL | 传真    |
+| 7   | `email`               | VARCHAR |                            | NULL | 邮箱    |
+| 8   | `country`             | VARCHAR |                            | NULL | 国家    |
+| 9   | `province`            | VARCHAR |                            | NULL | 省     |
+| 10  | `city`                | VARCHAR |                            | NULL | 市     |
+| 11  | `district`            | VARCHAR |                            | NULL | 区     |
+| 12  | `address`             | VARCHAR |                            | NULL | 详细地址  |
+
+
+
 
 ### 索引
 
-| 索引名 | 字段 | 类型 |
-|--------|------|------|
-| `idx_ctr_trial_investigator_institution_name` | `institution_name` | 普通 |
-| `idx_ctr_trial_investigator_registration_number` | `registration_number` | 普通 |
-| `idx_ctr_trial_investigator_unique` | `registration_number`, `institution_name`, `investigator_name` | UNIQUE |
+
+| 索引名                                              | 字段                                                             | 类型     |
+| ------------------------------------------------ | -------------------------------------------------------------- | ------ |
+| `idx_ctr_trial_investigator_institution_name`    | `institution_name`                                             | 普通     |
+| `idx_ctr_trial_investigator_registration_number` | `registration_number`                                          | 普通     |
+| `idx_ctr_trial_investigator_unique`              | `registration_number`, `institution_name`, `investigator_name` | UNIQUE |
+
 
 ---
+
+
 
 ## 7. ctr_trial_change_detail — ChiCTR 变更详情表
 
@@ -346,182 +446,234 @@
 
 ### 字段
 
+
+
 #### 基本信息字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 1 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | - | 自增主键 |
-| 2 | `registration_number` | VARCHAR | NOT NULL | - | 注册号 |
-| 3 | `last_refreshed_date` | VARCHAR | | NULL | 最后刷新日期 |
-| 4 | `registration_date` | VARCHAR | | NULL | 注册日期 |
-| 5 | `registration_status` | VARCHAR | | NULL | 注册状态(中文) |
-| 6 | `registration_status_en` | VARCHAR | | NULL | 注册状态(英文) |
+
+| 序号  | 字段名                      | 数据类型    | 约束                         | 默认值  | 说明       |
+| --- | ------------------------ | ------- | -------------------------- | ---- | -------- |
+| 1   | `id`                     | INTEGER | PRIMARY KEY, AUTOINCREMENT | -    | 自增主键     |
+| 2   | `registration_number`    | VARCHAR | NOT NULL                   | -    | 注册号      |
+| 3   | `last_refreshed_date`    | VARCHAR |                            | NULL | 最后刷新日期   |
+| 4   | `registration_date`      | VARCHAR |                            | NULL | 注册日期     |
+| 5   | `registration_status`    | VARCHAR |                            | NULL | 注册状态(中文) |
+| 6   | `registration_status_en` | VARCHAR |                            | NULL | 注册状态(英文) |
+
+
+
 
 #### 标题相关字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 7 | `public_title` | VARCHAR | | NULL | 公开标题(中文) |
-| 8 | `public_title_en` | VARCHAR | | NULL | 公开标题(英文) |
-| 9 | `english_acronym` | VARCHAR | | NULL | 英文缩写(中文) |
-| 10 | `english_acronym_en` | VARCHAR | | NULL | 英文缩写(英文) |
-| 11 | `scientific_title` | VARCHAR | | NULL | 科学标题(中文) |
-| 12 | `scientific_title_en` | VARCHAR | | NULL | 科学标题(英文) |
-| 13 | `study_subject_id` | VARCHAR | | NULL | 研究受试者ID |
+
+| 序号  | 字段名                   | 数据类型    | 约束  | 默认值  | 说明       |
+| --- | --------------------- | ------- | --- | ---- | -------- |
+| 7   | `public_title`        | VARCHAR |     | NULL | 公开标题(中文) |
+| 8   | `public_title_en`     | VARCHAR |     | NULL | 公开标题(英文) |
+| 9   | `english_acronym`     | VARCHAR |     | NULL | 英文缩写(中文) |
+| 10  | `english_acronym_en`  | VARCHAR |     | NULL | 英文缩写(英文) |
+| 11  | `scientific_title`    | VARCHAR |     | NULL | 科学标题(中文) |
+| 12  | `scientific_title_en` | VARCHAR |     | NULL | 科学标题(英文) |
+| 13  | `study_subject_id`    | VARCHAR |     | NULL | 研究受试者ID  |
+
+
+
 
 #### 申请人信息字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 14 | `applicant` | VARCHAR | | NULL | 申请人(中文) |
-| 15 | `applicant_en` | VARCHAR | | NULL | 申请人(英文) |
-| 16 | `study_leader` | VARCHAR | | NULL | 研究负责人(中文) |
-| 17 | `study_leader_en` | VARCHAR | | NULL | 研究负责人(英文) |
-| 18 | `applicant_phone` | VARCHAR | | NULL | 申请人电话 |
-| 19 | `study_leader_phone` | VARCHAR | | NULL | 研究负责人电话 |
-| 20 | `applicant_fax` | VARCHAR | | NULL | 申请人传真 |
-| 21 | `study_leader_fax` | VARCHAR | | NULL | 研究负责人传真 |
-| 22 | `applicant_email` | VARCHAR | | NULL | 申请人邮箱 |
-| 23 | `study_leader_email` | VARCHAR | | NULL | 研究负责人邮箱 |
-| 24 | `applicant_website` | VARCHAR | | NULL | 申请人网站 |
-| 25 | `study_leader_website` | VARCHAR | | NULL | 研究负责人网站 |
-| 26 | `applicant_address` | VARCHAR | | NULL | 申请人地址(中文) |
-| 27 | `applicant_address_en` | VARCHAR | | NULL | 申请人地址(英文) |
-| 28 | `study_leader_address` | VARCHAR | | NULL | 研究负责人地址(中文) |
-| 29 | `study_leader_address_en` | VARCHAR | | NULL | 研究负责人地址(英文) |
-| 30 | `applicant_postcode` | VARCHAR | | NULL | 申请人邮编 |
-| 31 | `study_leader_postcode` | VARCHAR | | NULL | 研究负责人邮编 |
-| 32 | `applicant_institution` | VARCHAR | | NULL | 申请人单位(中文) |
-| 33 | `applicant_institution_en` | VARCHAR | | NULL | 申请人单位(英文) |
-| 34 | `leader_affiliation` | VARCHAR | | NULL | 负责人所属单位(中文) |
-| 35 | `leader_affiliation_en` | VARCHAR | | NULL | 负责人所属单位(英文) |
+
+| 序号  | 字段名                        | 数据类型    | 约束  | 默认值  | 说明          |
+| --- | -------------------------- | ------- | --- | ---- | ----------- |
+| 14  | `applicant`                | VARCHAR |     | NULL | 申请人(中文)     |
+| 15  | `applicant_en`             | VARCHAR |     | NULL | 申请人(英文)     |
+| 16  | `study_leader`             | VARCHAR |     | NULL | 研究负责人(中文)   |
+| 17  | `study_leader_en`          | VARCHAR |     | NULL | 研究负责人(英文)   |
+| 18  | `applicant_phone`          | VARCHAR |     | NULL | 申请人电话       |
+| 19  | `study_leader_phone`       | VARCHAR |     | NULL | 研究负责人电话     |
+| 20  | `applicant_fax`            | VARCHAR |     | NULL | 申请人传真       |
+| 21  | `study_leader_fax`         | VARCHAR |     | NULL | 研究负责人传真     |
+| 22  | `applicant_email`          | VARCHAR |     | NULL | 申请人邮箱       |
+| 23  | `study_leader_email`       | VARCHAR |     | NULL | 研究负责人邮箱     |
+| 24  | `applicant_website`        | VARCHAR |     | NULL | 申请人网站       |
+| 25  | `study_leader_website`     | VARCHAR |     | NULL | 研究负责人网站     |
+| 26  | `applicant_address`        | VARCHAR |     | NULL | 申请人地址(中文)   |
+| 27  | `applicant_address_en`     | VARCHAR |     | NULL | 申请人地址(英文)   |
+| 28  | `study_leader_address`     | VARCHAR |     | NULL | 研究负责人地址(中文) |
+| 29  | `study_leader_address_en`  | VARCHAR |     | NULL | 研究负责人地址(英文) |
+| 30  | `applicant_postcode`       | VARCHAR |     | NULL | 申请人邮编       |
+| 31  | `study_leader_postcode`    | VARCHAR |     | NULL | 研究负责人邮编     |
+| 32  | `applicant_institution`    | VARCHAR |     | NULL | 申请人单位(中文)   |
+| 33  | `applicant_institution_en` | VARCHAR |     | NULL | 申请人单位(英文)   |
+| 34  | `leader_affiliation`       | VARCHAR |     | NULL | 负责人所属单位(中文) |
+| 35  | `leader_affiliation_en`    | VARCHAR |     | NULL | 负责人所属单位(英文) |
+
+
+
 
 #### 伦理委员会信息字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 36 | `ethic_committee_approved` | VARCHAR | | NULL | 伦理委员会批准(中文) |
-| 37 | `ethic_committee_approved_en` | VARCHAR | | NULL | 伦理委员会批准(英文) |
-| 38 | `ethic_committee_no` | VARCHAR | | NULL | 伦理委员会批件号 |
-| 39 | `ethic_committee_file` | VARCHAR | | NULL | 伦理委员会批件文件 |
-| 40 | `ethic_committee_name` | VARCHAR | | NULL | 伦理委员会名称(中文) |
-| 41 | `ethic_committee_name_en` | VARCHAR | | NULL | 伦理委员会名称(英文) |
-| 42 | `ethic_committee_approval_date` | VARCHAR | | NULL | 伦理委员会批准日期 |
-| 43 | `ethic_committee_contact_name` | VARCHAR | | NULL | 伦理委员会联系人(中文) |
-| 44 | `ethic_committee_contact_name_en` | VARCHAR | | NULL | 伦理委员会联系人(英文) |
-| 45 | `ethic_committee_contact_address` | VARCHAR | | NULL | 伦理委员会联系地址(中文) |
-| 46 | `ethic_committee_contact_address_en` | VARCHAR | | NULL | 伦理委员会联系地址(英文) |
-| 47 | `ethic_committee_contact_phone` | VARCHAR | | NULL | 伦理委员会联系电话 |
-| 48 | `ethic_committee_contact_email` | VARCHAR | | NULL | 伦理委员会联系邮箱 |
+
+| 序号  | 字段名                                  | 数据类型    | 约束  | 默认值  | 说明            |
+| --- | ------------------------------------ | ------- | --- | ---- | ------------- |
+| 36  | `ethic_committee_approved`           | VARCHAR |     | NULL | 伦理委员会批准(中文)   |
+| 37  | `ethic_committee_approved_en`        | VARCHAR |     | NULL | 伦理委员会批准(英文)   |
+| 38  | `ethic_committee_no`                 | VARCHAR |     | NULL | 伦理委员会批件号      |
+| 39  | `ethic_committee_file`               | VARCHAR |     | NULL | 伦理委员会批件文件     |
+| 40  | `ethic_committee_name`               | VARCHAR |     | NULL | 伦理委员会名称(中文)   |
+| 41  | `ethic_committee_name_en`            | VARCHAR |     | NULL | 伦理委员会名称(英文)   |
+| 42  | `ethic_committee_approval_date`      | VARCHAR |     | NULL | 伦理委员会批准日期     |
+| 43  | `ethic_committee_contact_name`       | VARCHAR |     | NULL | 伦理委员会联系人(中文)  |
+| 44  | `ethic_committee_contact_name_en`    | VARCHAR |     | NULL | 伦理委员会联系人(英文)  |
+| 45  | `ethic_committee_contact_address`    | VARCHAR |     | NULL | 伦理委员会联系地址(中文) |
+| 46  | `ethic_committee_contact_address_en` | VARCHAR |     | NULL | 伦理委员会联系地址(英文) |
+| 47  | `ethic_committee_contact_phone`      | VARCHAR |     | NULL | 伦理委员会联系电话     |
+| 48  | `ethic_committee_contact_email`      | VARCHAR |     | NULL | 伦理委员会联系邮箱     |
+
+
+
 
 #### 赞助商和资金来源字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 49 | `primary_sponsor` | VARCHAR | | NULL | 主要申办方(中文) |
-| 50 | `primary_sponsor_en` | VARCHAR | | NULL | 主要申办方(英文) |
-| 51 | `primary_sponsor_address` | VARCHAR | | NULL | 主要申办方地址(中文) |
-| 52 | `primary_sponsor_address_en` | VARCHAR | | NULL | 主要申办方地址(英文) |
-| 53 | `secondary_sponsor` | VARCHAR | | NULL | 副申办方 |
-| 54 | `funding_source` | VARCHAR | | NULL | 资金来源(中文) |
-| 55 | `funding_source_en` | VARCHAR | | NULL | 资金来源(英文) |
+
+| 序号  | 字段名                          | 数据类型    | 约束  | 默认值  | 说明          |
+| --- | ---------------------------- | ------- | --- | ---- | ----------- |
+| 49  | `primary_sponsor`            | VARCHAR |     | NULL | 主要申办方(中文)   |
+| 50  | `primary_sponsor_en`         | VARCHAR |     | NULL | 主要申办方(英文)   |
+| 51  | `primary_sponsor_address`    | VARCHAR |     | NULL | 主要申办方地址(中文) |
+| 52  | `primary_sponsor_address_en` | VARCHAR |     | NULL | 主要申办方地址(英文) |
+| 53  | `secondary_sponsor`          | VARCHAR |     | NULL | 副申办方        |
+| 54  | `funding_source`             | VARCHAR |     | NULL | 资金来源(中文)    |
+| 55  | `funding_source_en`          | VARCHAR |     | NULL | 资金来源(英文)    |
+
+
+
 
 #### 研究相关信息字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 56 | `target_disease` | VARCHAR | | NULL | 目标疾病(中文) |
-| 57 | `target_disease_en` | VARCHAR | | NULL | 目标疾病(英文) |
-| 58 | `target_disease_code` | VARCHAR | | NULL | 目标疾病代码(中文) |
-| 59 | `target_disease_code_en` | VARCHAR | | NULL | 目标疾病代码(英文) |
-| 60 | `study_type` | VARCHAR | | NULL | 研究类型(中文) |
-| 61 | `study_type_en` | VARCHAR | | NULL | 研究类型(英文) |
-| 62 | `study_phase` | VARCHAR | | NULL | 研究分期(中文) |
-| 63 | `study_phase_en` | VARCHAR | | NULL | 研究分期(英文) |
-| 64 | `study_design` | TEXT | | NULL | 研究设计(中文) |
-| 65 | `study_design_en` | TEXT | | NULL | 研究设计(英文) |
-| 66 | `study_objectives` | TEXT | | NULL | 研究目标(中文) |
-| 67 | `study_objectives_en` | TEXT | | NULL | 研究目标(英文) |
-| 68 | `treatment_description` | TEXT | | NULL | 治疗说明(中文) |
-| 69 | `treatment_description_en` | TEXT | | NULL | 治疗说明(英文) |
-| 70 | `inclusion_criteria` | TEXT | | NULL | 纳入标准(中文) |
-| 71 | `inclusion_criteria_en` | TEXT | | NULL | 纳入标准(英文) |
-| 72 | `exclusion_criteria` | TEXT | | NULL | 排除标准(中文) |
-| 73 | `exclusion_criteria_en` | TEXT | | NULL | 排除标准(英文) |
+
+| 序号  | 字段名                        | 数据类型    | 约束  | 默认值  | 说明         |
+| --- | -------------------------- | ------- | --- | ---- | ---------- |
+| 56  | `target_disease`           | VARCHAR |     | NULL | 目标疾病(中文)   |
+| 57  | `target_disease_en`        | VARCHAR |     | NULL | 目标疾病(英文)   |
+| 58  | `target_disease_code`      | VARCHAR |     | NULL | 目标疾病代码(中文) |
+| 59  | `target_disease_code_en`   | VARCHAR |     | NULL | 目标疾病代码(英文) |
+| 60  | `study_type`               | VARCHAR |     | NULL | 研究类型(中文)   |
+| 61  | `study_type_en`            | VARCHAR |     | NULL | 研究类型(英文)   |
+| 62  | `study_phase`              | VARCHAR |     | NULL | 研究分期(中文)   |
+| 63  | `study_phase_en`           | VARCHAR |     | NULL | 研究分期(英文)   |
+| 64  | `study_design`             | TEXT    |     | NULL | 研究设计(中文)   |
+| 65  | `study_design_en`          | TEXT    |     | NULL | 研究设计(英文)   |
+| 66  | `study_objectives`         | TEXT    |     | NULL | 研究目标(中文)   |
+| 67  | `study_objectives_en`      | TEXT    |     | NULL | 研究目标(英文)   |
+| 68  | `treatment_description`    | TEXT    |     | NULL | 治疗说明(中文)   |
+| 69  | `treatment_description_en` | TEXT    |     | NULL | 治疗说明(英文)   |
+| 70  | `inclusion_criteria`       | TEXT    |     | NULL | 纳入标准(中文)   |
+| 71  | `inclusion_criteria_en`    | TEXT    |     | NULL | 纳入标准(英文)   |
+| 72  | `exclusion_criteria`       | TEXT    |     | NULL | 排除标准(中文)   |
+| 73  | `exclusion_criteria_en`    | TEXT    |     | NULL | 排除标准(英文)   |
+
+
+
 
 #### 时间相关字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 74 | `study_execution_start_time` | VARCHAR | | NULL | 研究执行开始时间 |
-| 75 | `study_execution_end_time` | VARCHAR | | NULL | 研究执行结束时间 |
-| 76 | `recruiting_start_time` | VARCHAR | | NULL | 招募开始时间 |
-| 77 | `recruiting_end_time` | VARCHAR | | NULL | 招募结束时间 |
+
+| 序号  | 字段名                          | 数据类型    | 约束  | 默认值  | 说明       |
+| --- | ---------------------------- | ------- | --- | ---- | -------- |
+| 74  | `study_execution_start_time` | VARCHAR |     | NULL | 研究执行开始时间 |
+| 75  | `study_execution_end_time`   | VARCHAR |     | NULL | 研究执行结束时间 |
+| 76  | `recruiting_start_time`      | VARCHAR |     | NULL | 招募开始时间   |
+| 77  | `recruiting_end_time`        | VARCHAR |     | NULL | 招募结束时间   |
+
+
+
 
 #### JSON 格式字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 78 | `interventions` | TEXT | | NULL | 干预措施（JSON 格式） |
-| 79 | `recruitment_locations` | TEXT | | NULL | 招募地点（JSON 格式） |
-| 80 | `outcomes` | TEXT | | NULL | 结局指标（JSON 格式） |
-| 81 | `sample_collection` | TEXT | | NULL | 样本采集（JSON 格式） |
+
+| 序号  | 字段名                     | 数据类型 | 约束  | 默认值  | 说明            |
+| --- | ----------------------- | ---- | --- | ---- | ------------- |
+| 78  | `interventions`         | TEXT |     | NULL | 干预措施（JSON 格式） |
+| 79  | `recruitment_locations` | TEXT |     | NULL | 招募地点（JSON 格式） |
+| 80  | `outcomes`              | TEXT |     | NULL | 结局指标（JSON 格式） |
+| 81  | `sample_collection`     | TEXT |     | NULL | 样本采集（JSON 格式） |
+
+
+
 
 #### 其他研究信息字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 82 | `recruiting_status` | VARCHAR | | NULL | 招募状态(中文) |
-| 83 | `recruiting_status_en` | VARCHAR | | NULL | 招募状态(英文) |
-| 84 | `participant_age` | VARCHAR | | NULL | 参与者年龄 |
-| 85 | `gender` | VARCHAR | | NULL | 性别 |
-| 86 | `randomization_method` | VARCHAR | | NULL | 随机化方法(中文) |
-| 87 | `randomization_method_en` | VARCHAR | | NULL | 随机化方法(英文) |
-| 88 | `result_publication` | VARCHAR | | NULL | 结果发表 |
-| 89 | `blinding` | VARCHAR | | NULL | 盲法(中文) |
-| 90 | `blinding_en` | VARCHAR | | NULL | 盲法(英文) |
-| 91 | `final_results` | TEXT | | NULL | 最终结果(中文) |
-| 92 | `final_results_en` | TEXT | | NULL | 最终结果(英文) |
-| 93 | `ipd_sharing` | VARCHAR | | NULL | IPD共享(中文) |
-| 94 | `ipd_sharing_method` | VARCHAR | | NULL | IPD共享方式(中文) |
-| 95 | `ipd_sharing_method_en` | VARCHAR | | NULL | IPD共享方式(英文) |
-| 96 | `data_management` | VARCHAR | | NULL | 数据管理(中文) |
-| 97 | `data_management_en` | VARCHAR | | NULL | 数据管理(英文) |
-| 98 | `safety_committee` | VARCHAR | | NULL | 安全委员会(中文) |
-| 99 | `safety_committee_en` | VARCHAR | | NULL | 安全委员会(英文) |
+
+| 序号  | 字段名                       | 数据类型    | 约束  | 默认值  | 说明          |
+| --- | ------------------------- | ------- | --- | ---- | ----------- |
+| 82  | `recruiting_status`       | VARCHAR |     | NULL | 招募状态(中文)    |
+| 83  | `recruiting_status_en`    | VARCHAR |     | NULL | 招募状态(英文)    |
+| 84  | `participant_age`         | VARCHAR |     | NULL | 参与者年龄       |
+| 85  | `gender`                  | VARCHAR |     | NULL | 性别          |
+| 86  | `randomization_method`    | VARCHAR |     | NULL | 随机化方法(中文)   |
+| 87  | `randomization_method_en` | VARCHAR |     | NULL | 随机化方法(英文)   |
+| 88  | `result_publication`      | VARCHAR |     | NULL | 结果发表        |
+| 89  | `blinding`                | VARCHAR |     | NULL | 盲法(中文)      |
+| 90  | `blinding_en`             | VARCHAR |     | NULL | 盲法(英文)      |
+| 91  | `final_results`           | TEXT    |     | NULL | 最终结果(中文)    |
+| 92  | `final_results_en`        | TEXT    |     | NULL | 最终结果(英文)    |
+| 93  | `ipd_sharing`             | VARCHAR |     | NULL | IPD共享(中文)   |
+| 94  | `ipd_sharing_method`      | VARCHAR |     | NULL | IPD共享方式(中文) |
+| 95  | `ipd_sharing_method_en`   | VARCHAR |     | NULL | IPD共享方式(英文) |
+| 96  | `data_management`         | VARCHAR |     | NULL | 数据管理(中文)    |
+| 97  | `data_management_en`      | VARCHAR |     | NULL | 数据管理(英文)    |
+| 98  | `safety_committee`        | VARCHAR |     | NULL | 安全委员会(中文)   |
+| 99  | `safety_committee_en`     | VARCHAR |     | NULL | 安全委员会(英文)   |
+
+
+
 
 ### 索引
 
-| 索引名 | 字段 | 类型 |
-|--------|------|------|
-| `idx_ctr_trial_change_detail_last_refreshed_date` | `last_refreshed_date` | 普通 |
-| `idx_ctr_trial_change_detail_registration_date` | `registration_date` | 普通 |
-| `idx_ctr_trial_change_detail_registration_number` | `registration_number` | 普通 |
-| `idx_ctr_trial_change_detail_reg_no_refresh` | `registration_number`, `last_refreshed_date` | UNIQUE |
+
+| 索引名                                               | 字段                                           | 类型     |
+| ------------------------------------------------- | -------------------------------------------- | ------ |
+| `idx_ctr_trial_change_detail_last_refreshed_date` | `last_refreshed_date`                        | 普通     |
+| `idx_ctr_trial_change_detail_registration_date`   | `registration_date`                          | 普通     |
+| `idx_ctr_trial_change_detail_registration_number` | `registration_number`                        | 普通     |
+| `idx_ctr_trial_change_detail_reg_no_refresh`      | `registration_number`, `last_refreshed_date` | UNIQUE |
+
 
 ---
+
+
 
 ## 8. ctr_trial_change — ChiCTR 版本变更表
 
+
+
 ### 字段
 
-| 序号 | 字段名 | 数据类型 | 约束 | 默认值 | 说明 |
-|------|--------|----------|------|--------|------|
-| 1 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | - | 自增主键 |
-| 2 | `registration_number` | VARCHAR | NOT NULL | - | 注册号 |
-| 3 | `version_time` | VARCHAR | | NULL | 版本时间 |
-| 4 | `is_download` | INTEGER | NOT NULL | 0 | 是否已下载 |
-| 5 | `file_url` | VARCHAR | | NULL | 文件URL |
-| 6 | `diff_data` | TEXT | | NULL | 差异数据 |
+
+| 序号  | 字段名                   | 数据类型    | 约束                         | 默认值  | 说明    |
+| --- | --------------------- | ------- | -------------------------- | ---- | ----- |
+| 1   | `id`                  | INTEGER | PRIMARY KEY, AUTOINCREMENT | -    | 自增主键  |
+| 2   | `registration_number` | VARCHAR | NOT NULL                   | -    | 注册号   |
+| 3   | `version_time`        | VARCHAR |                            | NULL | 版本时间  |
+| 4   | `is_download`         | INTEGER | NOT NULL                   | 0    | 是否已下载 |
+| 5   | `file_url`            | VARCHAR |                            | NULL | 文件URL |
+| 6   | `diff_data`           | TEXT    |                            | NULL | 差异数据  |
+
+
+
 
 ### 索引
 
-| 索引名 | 字段 | 类型 |
-|--------|------|------|
-| `idx_ctr_trial_change_registration_number` | `registration_number` | 普通 |
-| `idx_ctr_trial_change_unique` | `registration_number`, `version_time` | UNIQUE |
+
+| 索引名                                        | 字段                                    | 类型     |
+| ------------------------------------------ | ------------------------------------- | ------ |
+| `idx_ctr_trial_change_registration_number` | `registration_number`                 | 普通     |
+| `idx_ctr_trial_change_unique`              | `registration_number`, `version_time` | UNIQUE |
+
 
 ---
+
+
 
 ## 🔗 表关系
 
@@ -540,7 +692,11 @@ ctr_trial (主表)
 
 ---
 
+
+
 ## 💻 SQL 创建语句
+
+
 
 ### ctr_trial
 
@@ -567,6 +723,8 @@ CREATE INDEX idx_ctr_trial_delete_status ON ctr_trial (delete_status);
 CREATE INDEX idx_ctr_trial_is_download ON ctr_trial (is_download);
 CREATE UNIQUE INDEX idx_ctr_trial_registration_number_unique ON ctr_trial (registration_number);
 ```
+
+
 
 ### ctr_trial_ethic
 
@@ -597,6 +755,8 @@ CREATE INDEX idx_ctr_trial_ethic_registration_number ON ctr_trial_ethic (registr
 CREATE UNIQUE INDEX idx_ctr_trial_ethic_unique ON ctr_trial_ethic (registration_number, ethic_committee_name);
 ```
 
+
+
 ### ctr_trial_disease
 
 ```sql
@@ -618,6 +778,8 @@ CREATE TABLE IF NOT EXISTS ctr_trial_disease (
 CREATE INDEX idx_ctr_trial_disease_registration_number ON ctr_trial_disease (registration_number);
 CREATE UNIQUE INDEX idx_ctr_trial_disease_unique ON ctr_trial_disease (registration_number, target_disease);
 ```
+
+
 
 ### ctr_trial_detail
 
@@ -736,6 +898,8 @@ CREATE INDEX idx_ctr_trial_detail_registration_number ON ctr_trial_detail (regis
 CREATE UNIQUE INDEX idx_ctr_trial_detail_registration_number_unique ON ctr_trial_detail (registration_number);
 ```
 
+
+
 ### ctr_trial_institution
 
 ```sql
@@ -760,6 +924,8 @@ CREATE INDEX idx_ctr_trial_institution_institution_name ON ctr_trial_institution
 CREATE INDEX idx_ctr_trial_institution_registration_number ON ctr_trial_institution (registration_number);
 CREATE UNIQUE INDEX idx_ctr_trial_institution_unique ON ctr_trial_institution (registration_number, institution_name);
 ```
+
+
 
 ### ctr_trial_investigator
 
@@ -787,6 +953,8 @@ CREATE INDEX idx_ctr_trial_investigator_institution_name ON ctr_trial_investigat
 CREATE INDEX idx_ctr_trial_investigator_registration_number ON ctr_trial_investigator (registration_number);
 CREATE UNIQUE INDEX idx_ctr_trial_investigator_unique ON ctr_trial_investigator (registration_number, institution_name, investigator_name);
 ```
+
+
 
 ### ctr_trial_change_detail
 
@@ -903,6 +1071,8 @@ CREATE INDEX idx_ctr_trial_change_detail_registration_number ON ctr_trial_change
 CREATE UNIQUE INDEX idx_ctr_trial_change_detail_reg_no_refresh ON ctr_trial_change_detail (registration_number, last_refreshed_date);
 ```
 
+
+
 ### ctr_trial_change
 
 ```sql
@@ -924,6 +1094,8 @@ CREATE UNIQUE INDEX idx_ctr_trial_change_unique ON ctr_trial_change (registratio
 ```
 
 ---
+
+
 
 ## 📝 JSON 格式字段详细说明
 
@@ -960,14 +1132,18 @@ CREATE UNIQUE INDEX idx_ctr_trial_change_unique ON ctr_trial_change (registratio
 
 **字段说明**:
 
-| 字段名 | 类型 | 说明 |
-|--------|------|------|
-| `group` | string | 组别名称（中文） |
-| `group_en` | string | 组别名称（英文） |
-| `sample_size` | string | 样本量 |
-| `intervention` | string | 干预措施描述（中文） |
-| `intervention_en` | string | 干预措施描述（英文） |
-| `intervention_code` | string | 干预措施代码 |
+
+| 字段名                 | 类型     | 说明         |
+| ------------------- | ------ | ---------- |
+| `group`             | string | 组别名称（中文）   |
+| `group_en`          | string | 组别名称（英文）   |
+| `sample_size`       | string | 样本量        |
+| `intervention`      | string | 干预措施描述（中文） |
+| `intervention_en`   | string | 干预措施描述（英文） |
+| `intervention_code` | string | 干预措施代码     |
+
+
+
 
 ### 2. recruitment_locations (招募地点)
 
@@ -996,18 +1172,22 @@ CREATE UNIQUE INDEX idx_ctr_trial_change_unique ON ctr_trial_change (registratio
 
 **字段说明**:
 
-| 字段名 | 类型 | 说明 |
-|--------|------|------|
-| `country` | string | 国家（中文） |
-| `country_en` | string | 国家（英文） |
-| `province` | string | 省份（中文） |
-| `province_en` | string | 省份（英文） |
-| `city` | string | 城市（中文） |
-| `city_en` | string | 城市（英文） |
-| `level` | string | 医院级别（中文） |
-| `level_en` | string | 医院级别（英文） |
-| `institution_hospital` | string | 机构/医院名称（中文） |
+
+| 字段名                       | 类型     | 说明          |
+| ------------------------- | ------ | ----------- |
+| `country`                 | string | 国家（中文）      |
+| `country_en`              | string | 国家（英文）      |
+| `province`                | string | 省份（中文）      |
+| `province_en`             | string | 省份（英文）      |
+| `city`                    | string | 城市（中文）      |
+| `city_en`                 | string | 城市（英文）      |
+| `level`                   | string | 医院级别（中文）    |
+| `level_en`                | string | 医院级别（英文）    |
+| `institution_hospital`    | string | 机构/医院名称（中文） |
 | `institution_hospital_en` | string | 机构/医院名称（英文） |
+
+
+
 
 ### 3. outcomes (结局指标)
 
@@ -1034,16 +1214,20 @@ CREATE UNIQUE INDEX idx_ctr_trial_change_unique ON ctr_trial_change (registratio
 
 **字段说明**:
 
-| 字段名 | 类型 | 说明 |
-|--------|------|------|
-| `outcome` | string | 结果/指标名称（中文） |
-| `outcome_en` | string | 结果/指标名称（英文） |
-| `type` | string | 指标类型（中文） |
-| `type_en` | string | 指标类型（英文） |
-| `measure_time_point` | string | 测量时间点（中文） |
-| `measure_time_point_en` | string | 测量时间点（英文） |
-| `measure_method` | string | 测量方法（中文） |
-| `measure_method_en` | string | 测量方法（英文） |
+
+| 字段名                     | 类型     | 说明          |
+| ----------------------- | ------ | ----------- |
+| `outcome`               | string | 结果/指标名称（中文） |
+| `outcome_en`            | string | 结果/指标名称（英文） |
+| `type`                  | string | 指标类型（中文）    |
+| `type_en`               | string | 指标类型（英文）    |
+| `measure_time_point`    | string | 测量时间点（中文）   |
+| `measure_time_point_en` | string | 测量时间点（英文）   |
+| `measure_method`        | string | 测量方法（中文）    |
+| `measure_method_en`     | string | 测量方法（英文）    |
+
+
+
 
 ### 4. sample_collection (样本采集)
 
@@ -1070,16 +1254,20 @@ CREATE UNIQUE INDEX idx_ctr_trial_change_unique ON ctr_trial_change (registratio
 
 **字段说明**:
 
-| 字段名 | 类型 | 说明 |
-|--------|------|------|
-| `sample_name` | string | 样本名称（中文） |
-| `sample_name_en` | string | 样本名称（英文） |
-| `tissue` | string | 组织类型（中文） |
-| `tissue_en` | string | 组织类型（英文） |
-| `fate_of_sample` | string | 样本用途/去向（中文） |
+
+| 字段名                 | 类型     | 说明          |
+| ------------------- | ------ | ----------- |
+| `sample_name`       | string | 样本名称（中文）    |
+| `sample_name_en`    | string | 样本名称（英文）    |
+| `tissue`            | string | 组织类型（中文）    |
+| `tissue_en`         | string | 组织类型（英文）    |
+| `fate_of_sample`    | string | 样本用途/去向（中文） |
 | `fate_of_sample_en` | string | 样本用途/去向（英文） |
-| `note` | string | 备注信息（中文） |
-| `note_en` | string | 备注信息（英文） |
+| `note`              | string | 备注信息（中文）    |
+| `note_en`           | string | 备注信息（英文）    |
+
+
+
 
 ### 5. secondary_sponsor (副申办方)
 
@@ -1106,49 +1294,51 @@ CREATE UNIQUE INDEX idx_ctr_trial_change_unique ON ctr_trial_change (registratio
 
 **字段说明**:
 
-| 字段名 | 类型 | 说明 |
-|--------|------|------|
-| `country` | string | 国家（中文） |
-| `country_en` | string | 国家（英文） |
-| `province` | string | 省份（中文） |
-| `province_en` | string | 省份（英文） |
-| `city` | string | 城市（中文） |
-| `city_en` | string | 城市（英文） |
-| `institution_hospital` | string | 机构/公司名称（中文） |
+
+| 字段名                       | 类型     | 说明          |
+| ------------------------- | ------ | ----------- |
+| `country`                 | string | 国家（中文）      |
+| `country_en`              | string | 国家（英文）      |
+| `province`                | string | 省份（中文）      |
+| `province_en`             | string | 省份（英文）      |
+| `city`                    | string | 城市（中文）      |
+| `city_en`                 | string | 城市（英文）      |
+| `institution_hospital`    | string | 机构/公司名称（中文） |
 | `institution_hospital_en` | string | 机构/公司名称（英文） |
-| `address` | string | 详细地址（中文） |
-| `address_en` | string | 详细地址（英文） |
+| `address`                 | string | 详细地址（中文）    |
+| `address_en`              | string | 详细地址（英文）    |
+
+
+
 
 ### JSON 字段使用说明
 
 1. **解析方式**: 使用 `json.loads()` 将 JSON 字符串解析为 Python 对象
-
-   ```python
+  ```python
    import json
 
    interventions = json.loads(data["interventions"]) if data["interventions"] else []
 
    for intervention in interventions:
        print(intervention["group"], intervention["intervention"])
-   ```
-
+  ```
 2. **空值处理**:
-   - 如果字段为空字符串 `""`，应视为空数组 `[]`
-   - 如果字段为 `NULL`，应视为空数组 `[]`
-
+  - 如果字段为空字符串 `""`，应视为空数组 `[]`
+  - 如果字段为 `NULL`，应视为空数组 `[]`
 3. **数据验证**:
-   - 解析前应检查字段是否为空
-   - 解析后应验证 JSON 格式是否正确
-   - 访问数组元素前应检查数组长度
-
+  - 解析前应检查字段是否为空
+  - 解析后应验证 JSON 格式是否正确
+  - 访问数组元素前应检查数组长度
 4. **查询示例**:
-   ```sql
+  ```sql
    SELECT registration_number, interventions
    FROM ctr_trial_detail
    WHERE interventions IS NOT NULL AND interventions != '';
-   ```
+  ```
 
 ---
+
+
 
 ## 📝 双语字段
 
@@ -1158,6 +1348,8 @@ CREATE UNIQUE INDEX idx_ctr_trial_change_unique ON ctr_trial_change (registratio
 - 英文字段（`_en` 后缀）：存储对应的英文内容
 
 ---
+
+
 
 ## ⚠️ 注意事项
 
@@ -1169,3 +1361,4 @@ CREATE UNIQUE INDEX idx_ctr_trial_change_unique ON ctr_trial_change (registratio
 6. **TEXT 与 VARCHAR**: `study_design`、`study_objectives` 等长文本字段使用 TEXT 类型，其余普通字符串字段使用 VARCHAR
 7. **FlexibleDate**: `ctr_trial.registration_time` 使用 `FlexibleDate` 自定义类型，兼容多种日期格式
 8. **变更追踪**: `ctr_trial_change` 记录版本变更入口，`ctr_trial_change_detail` 存储对应版本的完整详情快照
+
