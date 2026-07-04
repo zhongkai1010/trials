@@ -18,3 +18,7 @@
 	path = trials-spider-runner
 	url = https://codeup.aliyun.com/61dbcb586112fe9819dabded/trials-spider-runner.git
 	branch = develop
+[submodule "trials-web-template"]
+	path = trials-web-template
+	url = https://codeup.aliyun.com/61dbcb586112fe9819dabded/ele-admin-plus-ts-pro.git
+	branch = master
