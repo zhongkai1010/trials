@@ -75,18 +75,8 @@
 | `trials-spider/cfdi/run_cfdi.bat`                         | 主爬虫         |
 | `trials-spider/cfdi/run_cfdi_worker_1_scraper.bat`        | 抓取           |
 | `trials-spider/cfdi/run_cfdi_worker_2_unregister.bat`     | 注销           |
-| `trials-spider/cfdi/run_cfdi_worker_3_download.bat`       | 下载           |
-| `trials-spider/cfdi/run_cfdi_worker_4_update.bat`         | 更新           |
-| `trials-spider/cfdi/run_cfdi_worker_5_erratum.bat`        | 勘误           |
-| `trials-spider/cfdi/run_cfdi_worker_6_parser.bat`         | 解析           |
-| `trials-spider/cfdi/run_cfdi_worker_7_address.bat`        | 地址           |
-| `trials-spider/cfdi/run_cfdi_worker_8_province.bat`       | 省份           |
-| `trials-spider/cfdi/run_cfdi_worker_9_geocoder.bat`       | 地理编码       |
-| `trials-spider/cfdi/run_cfdi_worker_10_investigator.bat`  | 研究者         |
-| `trials-spider/cfdi/run_cfdi_worker_11_inspection.bat`    | 监督检查       |
-| `trials-spider/cfdi/run_cfdi_worker_12_archive.bat`       | 归档           |
-| `trials-spider/cfdi/run_cfdi_worker_13_change.bat`        | 变更记录       |
-| `trials-spider/cfdi/run_cfdi_worker_14_merge.bat`         | 数据合并       |
+| `trials-spider/cfdi/run_cfdi_worker_3_investigator.bat`  | 研究者         |
+| `trials-spider/cfdi/run_cfdi_worker_4_inspection.bat`    | 监督检查       |
 
 ### ChiCTR
 

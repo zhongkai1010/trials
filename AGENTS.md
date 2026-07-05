@@ -7,6 +7,7 @@
 - `trials-spider/`：Python 爬虫、数据清洗 Worker、SQLite 数据处理。
 - `trials-web-api/`：FastAPI 后端服务。
 - `trials-web-admin/`：Vue 管理端。
+- `trials-web-template/`：ele-admin 前端模板与组件参考，供 `trials-web-admin` 页面开发时对照组件用法。
 - `trials-cfdi-captcha/`：CFDI 验证码识别相关工具。
 - `.agents/`：面向 AI 助手的规则、技能和 MCP 配置。
 - `data/`：本地 SQLite 数据库与生成数据文件。
@@ -26,6 +27,9 @@
   - 按需读取 API 设计、数据库设计、FastAPI 结构、Service 层、日志规范等技能。
 - 涉及 `trials-web-admin/**`：
   - 按需读取表格页面、弹框组件、API 模型定义等技能。
+  - 使用 ele-admin / ele-admin-plus 组件时，可参考 `trials-web-template/**` 中的模板写法与组件示例。
+- 涉及 `trials-web-template/**`：
+  - 默认作为前端模板参考目录；除非用户明确要求，不把模板项目中的示例代码直接改成业务代码。
 - 涉及 `trials-cfdi-captcha/**`：
   - 读取 `.agents/skills/trials-cfdi-captcha-worker-development/SKILL.md`。
 
@@ -78,6 +82,7 @@ pytest
 ## trials-web-admin 约定
 
 - 遵循现有 `ele-admin-plus` 页面结构。
+- 使用 ele-admin / ele-admin-plus 组件时，优先参考 `trials-web-admin` 已有页面；现有项目没有合适示例时，再参考 `trials-web-template`。
 - 列表页保持表格、筛选、工具栏、弹框职责一致。
 - 带保存、删除、提交等行为的弹框组件，应在组件内部管理接口调用、loading、成功提示和关闭事件。
 - `src/api/**` 下的模型字段和接口函数应写清楚注释。

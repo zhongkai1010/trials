@@ -17,6 +17,9 @@
   - 按需读取 API 设计、数据库设计、FastAPI 结构、Service 层、日志规范等技能。
 - 涉及 `trials-web-admin/**`：
   - 按需读取表格页面、弹框组件、API 模型定义等技能。
+  - 使用 ele-admin / ele-admin-plus 组件时，可参考 `trials-web-template/**` 中的模板写法与组件示例。
+- 涉及 `trials-web-template/**`：
+  - 默认作为前端模板参考目录；除非用户明确要求，不把模板项目中的示例代码直接改成业务代码。
 - 涉及 `trials-cfdi-captcha/**`：
   - 读取 `.agents/skills/trials-cfdi-captcha-worker-development/SKILL.md`。
 

@@ -37,7 +37,8 @@ description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/
 6. 纯解析、清洗、文件处理逻辑放 `apps/<app>/utils/`；数据库访问走 `database.repositories`。
 7. 新增 Worker 后同步更新 `workers/__init__.py` 映射与应用 `main.py` 的 `_WORKER_CLASSES`。
 8. `run.py` 的 docstring、步骤、日志、`# region` 标题和普通注释默认使用简体中文。
-9. **Repository 不写日志、不吞异常**：批量写入失败由 Repository 抛出结构化异常（如 `StatisticInsertError`）；失败条数、原因、修复提示由 Worker 或 `apps/<app>/utils/` 辅助函数捕获后记录。
+9. **`_execute_steps()` 及 Worker 静态方法内**：`if`、`for`、**关键函数/方法调用**（含 `utils`、Repository、本类 `@staticmethod`）须加单行中文注释，说明业务意图；细则见 `.agents/rules/trials-python-style.md`「单行注释要求」。
+10. **Repository 不写日志、不吞异常**：批量写入失败由 Repository 抛出结构化异常（如 `StatisticInsertError`）；失败条数、原因、修复提示由 Worker 或 `apps/<app>/utils/` 辅助函数捕获后记录。
 
 ## 禁止模式
 
@@ -62,6 +63,7 @@ description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/
 - [ ] Repository 批量写入失败抛结构化异常，不在 Repository 内打日志。
 - [ ] Worker（或 `utils` 辅助函数）捕获写库异常并记录失败条数、原因与修复提示。
 - [ ] `workers/__init__.py` 与应用 `main.py` 已注册新 Worker。
+- [ ] `_execute_steps()` / 静态方法内：`if`、`for`、关键函数调用均有单行中文注释（业务意图）。
 
 ## 适用范围
 

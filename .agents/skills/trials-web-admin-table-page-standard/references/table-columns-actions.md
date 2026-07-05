@@ -43,7 +43,7 @@
   columnKey: 'action',
   label: '操作',
   width: 220,
-  align: 'center',
+  align: 'left',
   slot: 'action',
   fixed: 'right'
 }
@@ -53,6 +53,7 @@
 - 使用 `<btn-items divider type="link" :items="...">`，不在模板堆多个 `el-button`。
 - 行操作按钮和下拉项都带图标。
 - 操作列必须 `fixed: 'right'`。
+- 操作列内容必须左对齐，优先配置 `align: 'left'`；不要居中对齐，避免不同行按钮数量不一致时按钮起始位置错位。
 
 ### 直出 vs 更多
 

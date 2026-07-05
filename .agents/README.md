@@ -43,7 +43,8 @@
 - 涉及 `trials-spider` 数据库、MCP SQLite、Model/Repository：读取 `trials-spider-sqlite`。
 - 修改 `trials-cfdi-captcha/src/workers`：读取 `trials-cfdi-captcha-worker-development`。
 - 新增或修改 `trials-web-api` 接口、模型、迁移、Service、日志：按任务读取对应的 `trials-web-api-*` Skill。
-- 修改 `trials-web-admin` 的接口模型、弹框或列表页：按组件类型读取对应的 `trials-web-admin-*` Skill。
+- 修改 `trials-web-admin` 的接口模型、弹框或列表页：按组件类型读取对应的 `trials-web-admin-*` Skill；使用 ele-admin / ele-admin-plus 组件时，可参考 `trials-web-template`。
+- 查看 `trials-web-template`：默认作为前端模板与组件示例来源，不作为业务功能目录修改，除非任务明确要求。
 
 完整 Skill 名称以 `skills/` 目录为准，README 不重复维护每个 Skill 的详细规则。
 

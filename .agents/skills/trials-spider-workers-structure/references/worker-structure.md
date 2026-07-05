@@ -142,4 +142,21 @@ def main():
 
 ## 注释要求
 
-`run.py` 的模块 docstring、类 docstring、函数 docstring、步骤描述、日志文本、`# region` 标题和普通注释默认使用简体中文。`if`、`for`、关键函数调用处的注释说明业务意图，不复述代码字面。
+`run.py` 的模块 docstring、类 docstring、函数 docstring、步骤描述、日志文本、`# region` 标题和普通注释默认使用简体中文。
+
+**单行注释（与 `.agents/rules/trials-python-style.md` 一致）**：`_execute_steps()` 及 Worker 内 `@staticmethod` 中，除 `if`、`for` 外，**关键函数/方法调用**也必须注释，说明业务意图，不复述代码字面。典型需注释的调用包括：
+
+- 配置加载：`load_config_safe()`、`load_database_config()` 等
+- 数据访问：Repository 方法、`session_scope()`、`count_*`、`fetch_*`
+- 编排入口：本 Worker 的 `_process_*`、`_sync_*`、`_compare_*` 等静态方法
+- 外部 utils：`sync_one_table()`、`parse_from_html()` 等
+
+```python
+with self.step(2, "检查目标表是否存在"):
+    check_results = self._check_table_mappings(cfg, source_db, self._TABLES)  # 逐表检查源/目标是否存在
+    for item in check_results:  # 输出每张表的源/目标状态
+        self._log_table_check(item, self.logger)
+
+pending = count_source_rows(str(source_db), item.source_table, cfg, self.logger)  # 统计源表待同步行数
+stats = self._sync_one_mapped_table(cfg, source_db, item, self.logger)  # 按表策略执行 SQLite→MySQL 同步
+```
