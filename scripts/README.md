@@ -43,8 +43,8 @@
 | `trials-spider/cde/run_cde_worker_10_default.bat`           | 临床试验默示许可   |
 | `trials-spider/cde/run_cde_worker_11_market_drug.bat`       | 上市药品目录       |
 | `trials-spider/cde/run_cde_worker_12_material_api.bat`      | 原料药登记         |
-| `trials-spider/cde/run_cde_worker_13_material_excipient.bat` | 药用辅料登记       |
-| `trials-spider/cde/run_cde_worker_14_material_packaging.bat` | 药包材登记         |
+| `trials-spider/cde/run_cde_worker_13_material_certificate.bat` | 药用辅料登记       |
+| `trials-spider/cde/run_cde_worker_14_material_package.bat` | 药包材登记         |
 | `trials-spider/cde/run_cde_worker_15_drug.bat`              | 化学药品目录       |
 | `trials-spider/cde/run_cde_worker_16_conditional.bat`       | 附条件批准         |
 | `trials-spider/cde/run_cde_worker_17_timeline_accept.bat`   | 受理号时间线       |
@@ -75,8 +75,11 @@
 | `trials-spider/cfdi/run_cfdi.bat`                         | 主爬虫         |
 | `trials-spider/cfdi/run_cfdi_worker_1_scraper.bat`        | 抓取           |
 | `trials-spider/cfdi/run_cfdi_worker_2_unregister.bat`     | 注销           |
-| `trials-spider/cfdi/run_cfdi_worker_3_investigator.bat`  | 研究者         |
-| `trials-spider/cfdi/run_cfdi_worker_4_inspection.bat`    | 监督检查       |
+| `trials-spider/cfdi/run_cfdi_worker_3_specialty.bat`      | 备案专业目录   |
+| `trials-spider/cfdi/run_cfdi_worker_4_investigator.bat`   | 研究者         |
+| `trials-spider/cfdi/run_cfdi_worker_5_inspection.bat`     | 监督检查       |
+| `trials-spider/cfdi/run_cfdi_worker_6_institution_statistics.bat` | 机构统计 |
+| `trials-spider/cfdi/run_cfdi_worker_7_specialty_statistics.bat`   | 专业统计 |
 
 ### ChiCTR
 

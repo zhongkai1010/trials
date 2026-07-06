@@ -4,6 +4,7 @@
 
 - [目录结构](#目录结构)
 - [run.py 顺序](#runpy-顺序)
+- [改完验收](#改完验收)
 - [命名约定](#命名约定)
 - [Config dataclass](#config-dataclass)
 - [Worker 核心方法](#worker-核心方法)
@@ -29,11 +30,28 @@ apps/<app>/workers/
 
 ## run.py 顺序
 
+### 文件级
+
 1. imports：`common.*`、`database.*`、应用 `utils`。
 2. `@dataclass class XxxConfig`。
-3. `class XxxWorker(BaseWorker)`：`SECTION`、`load_config()`、`execute()`、`_execute_steps()`、静态辅助方法。
+3. `class XxxWorker(BaseWorker)` + 模块末尾 `if __name__ == "__main__"`。
 
 `run.py` 中只保留一个 Worker 类，不另起 `_XxxPageTask` 等独立类。
+
+### 类内方法（强制，易错）
+
+Worker 类内方法必须按以下顺序排列，**禁止**把 `_fetch_*`、`_upsert_*`、`_resolve_*` 等辅助方法写在 `_execute_steps()` 之前：
+
+```text
+SECTION
+load_config()
+_execute_steps()          ← 主流程编排，必须在辅助方法之前
+_<辅助方法>(...)          ← @staticmethod 或实例方法，按调用链或步骤顺序排列
+```
+
+参考：`apps/cfdi/workers/2_unregister/run.py`（`load_config` → `_execute_steps` → `_fetch_all_*` → `_api_headers` → …）、`apps/cfdi/workers/7_specialty_statistics/run.py`（`load_config` → `_execute_steps` → `_load_*` → `_refresh_*`）。
+
+`execute()` 由 `BaseWorker` 提供时不必在子类重复定义。
 
 ## 命名约定
 
@@ -139,6 +157,20 @@ def main():
         worker = worker_cls(config, logger)
         worker.execute()
 ```
+
+## 改完验收
+
+Agent 或开发者修改 `run.py` 后，交付前必须完成：
+
+| 检查项 | 说明 |
+| --- | --- |
+| 方法顺序 | `_execute_steps` 在类内位于所有 `_xxx` 辅助方法之前 |
+| 行密度 | 与 reference worker 同量级；异常膨胀（如 500+ 行且逻辑简单）多为「每行一空行」格式问题 |
+| 空行规范 | 模块/类/函数之间 **1 行**空行；**禁止**语句之间逐行插空行 |
+| 语法 | `python -m py_compile apps/<app>/workers/<dir>/run.py` |
+| 类型 | `python scripts/pyrefly_check.py --module trials-spider`（monorepo 根目录） |
+
+写库步骤应捕获 `DatabaseError` 并 `return self.on_step_error(exc)`，与同 app 已有 worker 一致。
 
 ## 注释要求
 

@@ -1,370 +1,266 @@
-# CFDI Workers 功能清单说明
-
-## 概述
-
-`apps/cfdi/workers` 目录包含 13 个 worker 模块，负责从 **CFDI（国家药品监督管理局医疗器械技术审评中心）** 采集临床试验机构备案数据。各 worker 由 `main.py` 统一调度执行。
+# CFDI Workers 功能说明书
 
 ---
 
-## Worker 执行顺序
+## 一、总览
+
+### 1.1 项目定位
+
+CFDI（国家药品监督管理局医疗器械技术审评中心）临床试验机构备案数据采集系统，目标网站为 `https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do`。系统通过 HTTP POST 接口采集药物和医疗器械机构备案数据，同步研究者和监督检查子表，并完成专业与机构维度的统计计算。
+
+### 1.2 Worker 执行流水线
 
 ```
-1. scraper      →  数据抓取（药物+医疗器械）
-2. unregister   →  注销记录检测
-3. download     →  数据下载
-4. update       →  数据更新
-5. erratum      →  勘误处理
-6. change       →  机构变更比较
-7. parser       →  数据解析
-8. address      →  地址解析
-9. province     →  省份补全
-10. geocoder    →  地理编码
-11. investigator → 研究者数据同步
-12. inspection  →  监督检查数据同步
-13. archive     →  数据归档（可选）
+main.py 入口
+  │
+  ├── 1_scraper          数据抓取（药物+医疗器械，API 批量插入主表）
+  ├── 2_unregister       注销记录检测（对比 API 备案号，标记 is_deleted）
+  ├── 3_investigator     研究者数据同步（从主表 JSON 提取写入 cfdi_investigator）
+  ├── 4_inspection       监督检查数据同步（从主表 JSON 提取写入 cfdi_inspection）
+  ├── 5_institution_statistics  机构统计（重算主表专业数/研究者数）
+  └── 6_specialty_statistics    专业统计（重算 cfdi_specialty 六个统计字段）
 ```
 
----
+**Worker 总数**：6 个（均为同步 HTTP + SQLite 模式，无浏览器操作）。
 
-## Worker 功能详解
-
-### 1. scraper - 数据抓取
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 通过 API 采集药物和医疗器械临床试验机构备案数据 |
-| **执行方式** | 单线程同步（HTTP POST 请求） |
-| **输出** | 数据写入 `cfdi_institutions` 表 |
-| **核心逻辑** | 调用 API 获取 JSON 数据，批量插入数据库 |
-
-**API 接口**：
-- 药物机构：`method=handle06`
-- 医疗器械机构：`method=handle05`
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取 scraper 配置，获取 API URL、分页参数等 |
-| 2 | 药物数据抓取 | 调用 `task_drug()` 执行药物机构 API 请求和数据入库 |
-| 3 | 医疗器械数据抓取 | 调用 `task_medical_device()` 执行医疗器械机构 API 请求和数据入库 |
-| 4 | 结果统计 | 汇总插入数、更新数、总处理数 |
-
----
-
-### 2. unregister - 注销记录检测
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 检测机构是否已注销 |
-| **执行方式** | 单线程同步（HTTP POST 请求） |
-| **输出** | 更新注销状态字段 |
-| **核心逻辑** | 请求 API 获取当前备案号列表，与数据库对比标记注销 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取 unregister 配置，包括 API URL、请求头、超时时间等 |
-| 2 | 请求药物接口 | 调用 `handle06` API，分页获取所有备案号 |
-| 3 | 请求医疗器械接口 | 调用 `handle05` API，分页获取所有备案号 |
-| 4 | 合并备案号 | 将两个接口的备案号合并为集合 |
-| 5 | 对比数据库 | 调用 `task()` 对比数据库记录，标记已注销的机构 |
-| 6 | 结果统计 | 输出标记删除数、失败数、总处理数 |
-
----
-
-### 3. download - 数据下载
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 下载机构详情页 HTML |
-| **执行方式** | 异步并发（Playwright） |
-| **输出** | HTML 文件保存到下载目录 |
-| **核心逻辑** | 从数据库读取机构列表，并发下载详情页 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取下载配置，获取下载目录、线程数等 |
-| 2 | 创建下载目录 | 确保下载目录存在 |
-| 3 | 查询待下载记录 | 查询 `cfdi_institutions` 表中未下载的机构 |
-| 4 | 任务分配 | 根据线程数切分任务范围 |
-| 5 | 多线程下载 | 使用 ThreadPoolExecutor 并发执行下载任务 |
-| 6 | 结果统计 | 输出总处理数、成功数、失败数 |
-
----
-
-### 4. update - 数据更新
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 增量更新机构数据 |
-| **执行方式** | 异步并发（Playwright） |
-| **输出** | 更新数据库记录 |
-| **核心逻辑** | 对比新旧数据，更新变更内容 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取更新配置 |
-| 2 | 查询待更新记录 | 查询需要更新的机构记录 |
-| 3 | 任务分配 | 根据线程数切分任务范围 |
-| 4 | 多线程更新 | 并发访问详情页，获取最新数据 |
-| 5 | 对比更新 | 比对新旧数据，更新变更字段 |
-| 6 | 结果统计 | 输出更新数、失败数 |
-
----
-
-### 5. erratum - 勘误处理
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 补充下载失败或缺失的页面 |
-| **执行方式** | 异步单任务（Playwright） |
-| **输出** | 补充缺失的 HTML 文件 |
-| **核心逻辑** | 检测缺失文件，重新下载 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取勘误配置 |
-| 2 | 检测缺失文件 | 对比数据库和下载目录，找出缺失的文件 |
-| 3 | 启动浏览器 | 创建 Playwright 浏览器实例 |
-| 4 | 逐个下载 | 遍历缺失列表，逐个下载详情页 |
-| 5 | 文件写入 | 将内容保存到下载目录 |
-| 6 | 结果统计 | 输出成功数、失败数 |
-
----
-
-### 6. change - 机构变更比较
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 比对机构数据变更，记录变更日志 |
-| **执行方式** | 多线程 |
-| **输出** | 变更记录写入 `cfdi_institution_changes` 表 |
-| **核心逻辑** | 比对新下载数据与数据库，记录差异 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取变更比较配置 |
-| 2 | 扫描下载目录 | 获取新下载的 HTML 文件列表 |
-| 3 | 任务分配 | 根据线程数切分文件列表 |
-| 4 | 多线程解析对比 | 并发解析文件，与数据库记录比对 |
-| 5 | 记录变更日志 | 将差异写入 `cfdi_institution_changes` |
-| 6 | 结果统计 | 输出变更数、失败数 |
-
----
-
-### 7. parser - 数据解析
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 解析下载的详情页 HTML，提取结构化数据 |
-| **执行方式** | 多线程 |
-| **输出** | 数据写入 `cfdi_institutions` 表 |
-| **核心逻辑** | 批量读取 HTML，解析后入库 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取解析配置 |
-| 2 | 扫描下载目录 | 获取待解析的 HTML 文件列表 |
-| 3 | 任务分配 | 根据线程数切分文件列表 |
-| 4 | 多线程解析 | 并发读取文件，解析 HTML 提取字段 |
-| 5 | 批量入库 | 将解析结果批量写入数据库 |
-| 6 | 结果统计 | 输出处理数、成功数、失败数 |
-
----
-
-### 8. address - 地址解析
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 解析机构地址信息 |
-| **执行方式** | 多线程 |
-| **输出** | 更新地址字段 |
-| **核心逻辑** | 从原始地址中提取省市区等信息 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取地址解析配置 |
-| 2 | 查询待处理记录 | 查询地址字段为空或不完整的机构 |
-| 3 | 任务分配 | 根据线程数切分记录范围 |
-| 4 | 多线程解析 | 并发解析地址，提取省市区信息 |
-| 5 | 更新地址字段 | 将解析结果更新到数据库 |
-| 6 | 结果统计 | 输出解析成功数、失败数 |
-
----
-
-### 9. province - 省份补全
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 补全省份信息 |
-| **执行方式** | 多线程 |
-| **输出** | 更新省份字段 |
-| **核心逻辑** | 根据地址或机构名称推断省份 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取省份补全配置 |
-| 2 | 查询待处理记录 | 查询省份字段为空的机构 |
-| 3 | 任务分配 | 根据线程数切分记录范围 |
-| 4 | 多线程补全 | 并发根据地址或机构名称推断省份 |
-| 5 | 更新省份字段 | 将推断结果更新到数据库 |
-| 6 | 结果统计 | 输出补全成功数、失败数 |
-
----
-
-### 10. geocoder - 地理编码
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 将地址转换为经纬度坐标 |
-| **执行方式** | 单线程同步 |
-| **输出** | 更新经纬度字段 |
-| **核心逻辑** | 调用地理编码服务获取坐标 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取地理编码配置，包括 API 密钥等 |
-| 2 | 查询待处理记录 | 查询缺少城市或区县信息的机构 |
-| 3 | 执行地理编码 | 调用 `task()` 执行地理编码任务 |
-| 4 | 更新坐标字段 | 将经纬度更新到数据库 |
-| 5 | 结果统计 | 输出成功数、失败数、成功率 |
-
----
-
-### 11. investigator - 研究者数据同步
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 同步研究者信息 |
-| **执行方式** | 多线程 |
-| **输出** | 数据写入 `cfdi_investigators` 表 |
-| **核心逻辑** | 提取并同步研究者相关数据 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取研究者同步配置 |
-| 2 | 查询待处理记录 | 查询机构详情中的研究者信息 |
-| 3 | 任务分配 | 根据线程数切分记录范围 |
-| 4 | 多线程提取 | 并发提取研究者信息 |
-| 5 | 批量写入 | 将研究者数据去重后批量写入 `cfdi_investigators` |
-| 6 | 结果统计 | 输出处理数、成功数、失败数 |
-
----
-
-### 12. inspection - 监督检查数据同步
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 同步监督检查信息 |
-| **执行方式** | 多线程 |
-| **输出** | 数据写入 `cfdi_inspections` 表 |
-| **核心逻辑** | 获取并同步监督检查记录 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取监督检查配置 |
-| 2 | 查询待处理记录 | 查询机构详情中的监督检查信息 |
-| 3 | 任务分配 | 根据线程数切分记录范围 |
-| 4 | 多线程提取 | 并发提取监督检查记录 |
-| 5 | 批量写入 | 将监督检查数据写入 `cfdi_inspections` |
-| 6 | 结果统计 | 输出处理数、成功数、失败数 |
-
----
-
-### 13. archive - 数据归档（可选）
-
-| 属性 | 说明 |
-|------|------|
-| **功能** | 将下载文件归档备份 |
-| **执行方式** | 单线程同步 |
-| **输出** | ZIP 归档文件 |
-| **核心逻辑** | 打包下载文件，清理临时目录 |
-
-**run 执行步骤**：
-
-| 步骤 | 名称 | 说明 |
-|------|------|------|
-| 1 | 加载配置 | 读取归档配置 |
-| 2 | 扫描下载目录 | 获取待归档的文件列表 |
-| 3 | 创建归档目录 | 确保归档目录存在 |
-| 4 | 文件复制 | 将文件复制到归档目录 |
-| 5 | 打包 ZIP | 将归档文件打包为日期命名的 ZIP |
-| 6 | 结果统计 | 输出归档文件数 |
-
----
-
-## 数据库表结构
+### 1.3 数据库表结构
 
 ```
-cfdi_institutions (主表 - 机构备案数据)
+cfdi_institution（主表 — 机构备案基础数据）
     │
-    ├── cfdi_institution_changes (机构变更记录)
+    ├── cfdi_investigator（研究者/注册专业明细表）
+    │       关联键：registration_number
     │
-    ├── cfdi_investigators (研究者表)
+    ├── cfdi_inspection（监督检查信息表）
+    │       关联键：registration_number
     │
-    └── cfdi_inspections (监督检查表)
+    └── cfdi_specialty（备案专业目录表，树形结构）
+            自关联：parent_specialty_code → specialty_code
 ```
 
----
+**主表核心字段**（[cfdi_institution.py](file:///d:/projects/trials/trials-spider/database/models/cfdi_institution.py#L14-L59)）：
+- `registration_number`：登记号（唯一键）
+- `institution_name`：机构名称
+- `specialty_count` / `investigator_count`：专业数/研究者数（由 Worker 5 重算）
+- `registered_specialty_and_principal_investigator`：注册专业和主要研究者（JSON 文本，Worker 3 解析来源）
+- `supervision_inspection_info`：监督检查信息（JSON 文本，Worker 4 解析来源）
+- `is_download` / `is_parsed`：处理状态标志位
+- `province` / `city` / `district`：省市区（由 Worker 1 插入时根据 address.json 推算）
 
-## 执行场景
+**子表核心字段**：
+- [cfdi_investigator.py](file:///d:/projects/trials/trials-spider/database/models/cfdi_investigator.py#L14-L31)：`registration_number`、`specialty_name`、`principal_investigator`、`title`、`registration_time`、`is_cancelled`
+- [cfdi_inspection.py](file:///d:/projects/trials/trials-spider/database/models/cfdi_inspection.py#L14-L26)：`registration_number`、`inspection_date`、`inspection_category`、`inspection_result`、`handling_status`
+- [cfdi_specialty.py](file:///d:/projects/trials/trials-spider/database/models/cfdi_specialty.py#L11-L88)：`specialty_code`、`parent_specialty_code`、`specialty_level`、`full_name`、六个统计字段（`institution_count`/`drug_institution_count`/`device_institution_count`/`investigator_count`/`drug_investigator_count`/`device_investigator_count`）
 
-### 首次全量采集
-```
-scraper → unregister → download → parser → address → province → geocoder
-→ investigator → inspection → (archive)
-```
+### 1.4 配置文件结构
 
-### 增量更新
-```
-scraper → update → erratum → change → parser → address → province → geocoder
-→ investigator → inspection → (archive)
-```
+配置文件：[config.ini](file:///d:/projects/trials/trials-spider/apps/cfdi/config.ini)
 
----
+| 节名 | 用途 |
+|------|------|
+| `[main]` | 应用名称、前缀 |
+| `[log]` | 日志级别、目录、文件 |
+| `[database]` | SQLite 路径、WAL 模式、超时 |
+| `[api]` | API URL、重试次数、超时、UA、Referer、请求间隔 |
+| `[drug]` | 药物接口分页参数（start_page、page_size） |
+| `[medical_device]` | 医疗器械接口分页参数（start_page、page_size） |
+| `[cfdi]` | 公共配置（max_download_count、download_dir、save_dir、status_file） |
+| `[scraper]` ~ `[specialty_statistics]` | 各 Worker 开关与线程数 |
 
-## 运行方式
+### 1.5 运行方式
 
-**完整流程**
 ```bash
 cd apps/cfdi
-python main.py
-```
-
-**单独运行某个 worker**
-```bash
-cd apps/cfdi
-python -m workers.scraper
-python -m workers.geocoder
+python main.py              # 执行完整流水线
+python -m workers.scraper   # 单独运行某个 Worker
 ```
 
 ---
 
-## 关键设计特点
+## 二、Worker 详细步骤
 
-1. **API 优先**：scraper 和 unregister 通过 API 直接获取数据，无需浏览器渲染
-2. **批量处理机制**：所有数据库操作均采用批量提交策略，减少 IO 开销
-3. **状态字段管理**：通过多个状态字段追踪处理进度
-4. **地理编码支持**：集成地理编码服务，自动补全经纬度信息
+### 2.1 Worker 1：scraper — 数据抓取
+
+**文件**：[1_scraper/run.py](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/1_scraper/run.py)
+**功能**：通过 HTTP POST 接口采集药物和医疗器械临床试验机构备案数据，解析字段后批量写入 `cfdi_institution` 主表。
+
+**Config 配置项**（[ScraperConfig](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/1_scraper/run.py#L29-L50)）：继承 DatabaseConfig，含 API 配置（base_url、retry_count、timeout、user_agent、referer、request_delay）、cfdi 公共配置、分页参数（drug_start_page/drug_page_size、medical_start_page/medical_page_size）、json_path（address.json 路径）。
+
+**执行步骤**：
+
+| 步骤 | 名称 | 详细操作 |
+|------|------|---------|
+| 1 | 加载配置和初始化 | 调用 `load_config_safe()` 读取 `[scraper]`+`[cfdi]`+`[api]`+`[drug]`+`[medical_device]`+`[database]` 各节；校验 `database_path` 和 `base_url` 非空；调用 `init_db(cfg)` 初始化数据库连接。 |
+| 2 | 加载区域 address.json 数据 | 解析 `json_path`（相对路径以 `apps/cfdi` 为基准）；调用 `load_region_json(json_path)` 加载省市区地址映射 JSON，用于插入时自动推算 province/city/district。 |
+| 3 | 执行药物数据抓取 | 调用 `_fetch_and_insert(cfg, method="handle06", ...)` 分页采集药物机构：POST 请求 base_url（参数 method=handle06、pageSize、curPage），每页返回 JSON 列表；每页通过 `CFDIInstitutionRepository.batch_insert_from_api()` 批量写入数据库。 |
+| 4 | 执行医疗器械数据抓取 | 同步骤 3，但 method=`handle05`，采集医疗器械机构数据。 |
+| 5 | 汇总结果 | 汇总药物+医疗器械的 inserted/updated/skipped/errors 四项指标，输出日志。 |
+
+**分页采集逻辑**（[_fetch_and_insert](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/1_scraper/run.py#L241-L340)）：
+- 从 start_page 开始，curPage 逐页递增；每页独立数据库会话（缩短事务持有时间）。
+- 响应 `success=false` 或 `data` 为空时停止分页。
+- 响应数据条数 < page_size 时视为末页，停止。
+- 新记录插入时 `is_download=0`、`is_parsed=0`；已存在记录仅更新列表字段。
+- 插入时利用 region_data（address.json）从 address 字段推算 province/city/district。
+- API 请求头包含 X-Requested-With、Content-Type、User-Agent、Referer。
+
+---
+
+### 2.2 Worker 2：unregister — 注销记录检测
+
+**文件**：[2_unregister/run.py](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/2_unregister/run.py)
+**功能**：请求药物和医疗器械两个 API 接口，收集当前所有备案号，与数据库比对，将不在 API 返回集合中的备案号标记为删除。
+
+**Config 配置项**（[UnregisterConfig](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/2_unregister/run.py#L18-L35)）：继承 DatabaseConfig，含 API 配置、cfdi 公共配置、page_size。
+
+**执行步骤**：
+
+| 步骤 | 名称 | 详细操作 |
+|------|------|---------|
+| 1 | 加载配置和初始化 | 调用 `load_config_safe()` 读取 `[unregister]`+`[cfdi]`+`[api]`+`[database]` 各节。 |
+| 2 | 请求 API 汇总备案号 | 分别请求药物接口（handle06）和医疗器械接口（handle05），分页遍历所有页，从每条记录提取 `recordNo` 字段，合并为 `api_registration_numbers` 集合。 |
+| 3 | 对比数据库并标记删除 | 调用 `init_db(cfg)` 初始化数据库；通过 `CFDIInstitutionRepository.get_all_registration_numbers()` 读取库内全部备案号；计算差集 `to_mark = db_list - api_set`；调用 `repo.mark_deleted_by_registration_numbers(to_mark)` 批量标记 is_deleted=1。 |
+| 4 | 汇总结果 | 输出标记删除数和失败数。 |
+
+**API 分页逻辑**：与 Worker 1 类似，curPage 从 1 开始递增，`data` 为空或长度 < page_size 时停止；每条记录的 `recordNo` 字段去空格后加入集合。
+
+---
+
+### 2.3 Worker 3：investigator — 研究者数据同步
+
+**文件**：[3_investigator/run.py](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/3_investigator/run.py)
+**功能**：读取 `cfdi_institution` 主表中含研究者 JSON 的记录，多线程解析 JSON 并同步到 `cfdi_investigator` 子表，同时更新主表的 `specialty_count` 和 `investigator_count` 字段。
+
+**Config 配置项**（[InvestigatorConfig](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/3_investigator/run.py#L27-L34)）：继承 DatabaseConfig，含 name、log_filename、enabled、thread_count（默认 3）。
+
+**执行步骤**：
+
+| 步骤 | 名称 | 详细操作 |
+|------|------|---------|
+| 1 | 加载配置和初始化 | 调用 `load_config_safe()` 读取 `[investigator]`+`[database]` 各节；thread_count 最小为 1。 |
+| 2 | 读取待解析记录 | 调用 `_load_pending_rows(cfg)`，通过 `CFDIInvestigatorRepository.list_institutions_with_investigators()` 查询含研究者 JSON 的机构记录，返回 `(registration_number, institution_name, json_data)` 元组列表。 |
+| 3 | 划分任务范围 | 调用 `self.split_task_ranges(total_count, cfg.thread_count)` 将记录按线程数切分为索引闭区间。 |
+| 4 | 多线程同步研究者数据 | 通过 `ThreadPoolExecutor` 提交每个区间的 `_process_range` 任务；每个线程独立 session，遍历分配到的记录，调用 `investigator_repo.sync_from_json(reg_num, inst_name, json_data)` 同步到子表，再调用 `count_investigator_json_stats(json_data)` 统计专业数和研究者数，更新主表统计字段。 |
+| 5 | 汇总结果 | 聚合各线程结果，输出同步成功/失败数。 |
+
+**线程处理逻辑**（[_process_range](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/3_investigator/run.py#L136-L188)）：
+- 线程内创建独立的 `session_scope(cfg)` 会话。
+- 每条记录 try/except 包裹，单条失败不影响其余记录。
+- 使用 `create_tqdm` 显示线程进度条（position=thread_id-1 避免多线程进度条重叠）。
+- `sync_from_json` 负责解析 JSON 中的专业和研究者列表，upsert 到 `cfdi_investigator`。
+
+---
+
+### 2.4 Worker 4：inspection — 监督检查数据同步
+
+**文件**：[4_inspection/run.py](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/4_inspection/run.py)
+**功能**：读取 `cfdi_institution` 主表中含监督检查 JSON 的记录，多线程解析 JSON 并同步到 `cfdi_inspection` 子表。
+
+**Config 配置项**（[InspectionConfig](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/4_inspection/run.py#L25-L32)）：继承 DatabaseConfig，含 name、log_filename、enabled、thread_count（默认 3，config.ini 配置为 20）。
+
+**执行步骤**：
+
+| 步骤 | 名称 | 详细操作 |
+|------|------|---------|
+| 1 | 加载配置和初始化 | 调用 `load_config_safe()` 读取 `[inspection]`+`[database]` 各节。 |
+| 2 | 读取待解析记录 | 调用 `_load_pending_rows(cfg)`，通过 `CFDIInspectionRepository.list_institutions_with_inspections()` 查询含监督检查 JSON 的机构记录，返回 `(registration_number, institution_name, json_data)` 元组列表。 |
+| 3 | 划分任务范围 | 按 thread_count 切分索引区间。 |
+| 4 | 多线程同步监督检查数据 | 多线程执行 `_process_range`，每条记录调用 `repo.sync_from_json(reg_num, inst_name, json_data)` 将监督检查条目 upsert 到 `cfdi_inspection`。 |
+| 5 | 汇总结果 | 输出同步成功/失败数。 |
+
+**线程处理逻辑**：与 Worker 3 结构一致，独立 session、逐条 try/except、tqdm 进度条；区别在于不更新主表统计字段，仅写入子表。
+
+---
+
+### 2.5 Worker 5：institution_statistics — 机构统计
+
+**文件**：[5_institution_statistics/run.py](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/5_institution_statistics/run.py)
+**功能**：根据 `cfdi_investigator` 子表数据，重算 `cfdi_institution` 主表中所有机构的 `specialty_count`（专业总数）和 `investigator_count`（研究者总数）字段。
+
+**Config 配置项**（[InstitutionStatisticsConfig](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/5_institution_statistics/run.py#L22-L28)）：继承 DatabaseConfig，仅含 name、log_filename、enabled，无线程数（单线程执行）。
+
+**执行步骤**：
+
+| 步骤 | 名称 | 详细操作 |
+|------|------|---------|
+| 1 | 加载配置和初始化 | 调用 `load_config_safe()` 读取 `[institution_statistics]`+`[database]` 各节。 |
+| 2 | 统计机构数量 | 调用 `_count_institutions(cfg)` → `CFDIInstitutionRepository.count_institutions_for_statistics()` 统计待刷新的机构总数；为 0 时直接返回。 |
+| 3 | 重算机构专业与研究者数量 | 调用 `_refresh_institution_counts(cfg)` → `CFDIInstitutionRepository.refresh_all_institution_extract_counts()`，基于 `cfdi_investigator` 子表按 registration_number 分组统计专业数和研究者数，批量更新主表。 |
+| 4 | 汇总结果 | 输出总机构数和更新机构数。 |
+
+**关键点**：此 Worker 为单线程操作，通过 SQL 聚合直接批量更新，不逐条遍历。应在 Worker 3（研究者同步）完成后执行，确保统计基于最新子表数据。
+
+---
+
+### 2.6 Worker 6：specialty_statistics — 专业统计
+
+**文件**：[6_specialty_statistics/run.py](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/6_specialty_statistics/run.py)
+**功能**：基于 `cfdi_specialty` 专业目录树和 `cfdi_investigator` 子表，重算 `cfdi_specialty` 表中每个专业节点的六个统计字段：机构总数、药物机构数、器械机构数、研究者总数、药物研究者数、器械研究者数。
+
+**Config 配置项**（[SpecialtyStatisticsConfig](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/6_specialty_statistics/run.py#L23-L29)）：继承 DatabaseConfig，仅含 name、log_filename、enabled，单线程执行。
+
+**执行步骤**：
+
+| 步骤 | 名称 | 详细操作 |
+|------|------|---------|
+| 1 | 加载配置和初始化 | 调用 `load_config_safe()` 读取 `[specialty_statistics]`+`[database]` 各节。 |
+| 2 | 读取专业目录 | 调用 `_load_specialties(cfg)` → `CFDISpecialtyRepository.list_all_specialties()` 读取全量专业目录；为空时警告并返回。 |
+| 3 | 重算专业机构与研究者数量 | 调用 `_refresh_specialty_counts(cfg)`，遍历每个专业节点：先用深度遍历（[_collect_leaf_full_names](file:///d:/projects/trials/trials-spider/apps/cfdi/workers/6_specialty_statistics/run.py#L167-L199)）收集该节点下所有叶子节点的 full_name 集合，再调用 `repo.calculate_counts_by_full_names(full_names)` 通过 `cfdi_investigator.specialty_name` 精确匹配统计，最后调用 `repo.update_specialty_counts()` 更新六个统计字段；全部更新后一次性 `session.commit()`。 |
+| 4 | 汇总结果 | 输出专业总数和更新专业数。 |
+
+**专业树遍历逻辑**：
+- 先用 `_group_children` 建立父编码→子节点列表的索引。
+- 对每个专业节点，使用栈式 DFS 向下遍历到叶子节点（无 children 的节点），收集叶子的 `full_name`。
+- 父节点不做子级数值累加，而是通过叶子 full_name 集合直接匹配子表统计（避免重复计算）。
+- 区分药物/器械机构：通过机构登记号前缀或主表类型字段区分（具体逻辑在 Repository 层）。
+
+**前置依赖**：必须在 Worker 1（scraper 写入主表和专业 JSON）和 Worker 3（investigator 同步到子表）之后执行。
+
+---
+
+## 三、总结
+
+### 3.1 流水线依赖关系
+
+```
+scraper (1) ──→ unregister (2) ──→ investigator (3) ─┬─→ institution_statistics (5)
+                                                     └─→ inspection (4)
+                                                          └─→ specialty_statistics (6)
+```
+
+- Worker 1（scraper）是数据入口，必须最先执行。
+- Worker 2（unregister）依赖 Worker 1 已写入主表记录，通过 API 对比标记删除。
+- Worker 3（investigator）和 Worker 4（inspection）依赖 Worker 1 写入的 JSON 字段，解析后写入子表；两者可并行（但当前 main.py 顺序执行）。
+- Worker 5（institution_statistics）依赖 Worker 3 已写入研究者子表，重算主表统计字段。
+- Worker 6（specialty_statistics）依赖 Worker 3 已写入研究者子表，重算专业目录统计字段；需确保 `cfdi_specialty` 专业目录已初始化。
+
+### 3.2 技术特征
+
+| 特征 | 说明 |
+|------|------|
+| 网络请求方式 | 同步 HTTP POST（`common.http.post_request`），无浏览器渲染 |
+| 数据库 | SQLite（WAL 模式），所有 Worker 共享同一个 `spider-cfdi.db` |
+| 并发模型 | Worker 3/4 使用 `ThreadPoolExecutor` 多线程；其余 Worker 单线程 |
+| 地址解析 | Worker 1 写入时利用 `address.json` 从 address 字段推算省市区 |
+| 批量写入 | Worker 1 每页批量 upsert；Worker 3/4 线程内逐条写入（各线程独立 session）；Worker 5/6 单事务批量更新 |
+| 错误处理 | 单条记录失败不中断线程；整页/整批数据库错误通过 `DatabaseError` 向上抛出，由 BaseWorker 统一捕获 |
+| 进度显示 | 多线程 Worker 使用 tqdm 进度条（position 按 thread_id 错开） |
+
+### 3.3 关键业务规则
+
+1. **API 接口区分**：药物机构用 `method=handle06`，医疗器械机构用 `method=handle05`，两者数据合并写入同一张 `cfdi_institution` 表。
+2. **备案号唯一**：`registration_number`（recordNo）是主表唯一键，新旧数据通过它 upsert。
+3. **注销检测逻辑**：数据库中存在但 API 已不返回的备案号标记为 `is_deleted=1`（非物理删除）。
+4. **专业目录树形结构**：`cfdi_specialty` 通过 `parent_specialty_code` 自关联形成树，统计时以叶子节点 `full_name` 为匹配单位，父节点不做累加。
+5. **统计重算幂等**：Worker 5 和 Worker 6 均为全量重算，可重复执行，每次结果一致。
+
+### 3.4 实现注意事项（跨语言重写/回归参考）
+
+| 模块 | 要点 |
+|------|------|
+| HTTP 请求 | POST `application/x-www-form-urlencoded`；必带 `X-Requested-With: XMLHttpRequest` 和 `Referer`；支持重试（retry_count=5）和请求间隔（request_delay=30s，当前配置值较大）；超时 120s |
+| 分页 | curPage 从 1 开始，pageSize 当前配置 5000；`data` 为空或返回条数 < pageSize 时结束 |
+| JSON 解析 | 主表 `registered_specialty_and_principal_investigator` 和 `supervision_inspection_info` 字段存储 JSON 文本，需解析为结构化数据再写入子表 |
+| 省市区推算 | address.json 是一个地址映射表，key 为地址片段，value 为省市区；用于从机构地址字符串中自动补全 province/city/district |
+| 多线程写入 | 每个线程独立 SQLite session（连接），避免线程间共享 session；批量写入时控制事务大小 |
+| 专业统计 | DFS 遍历专业树到叶子，用叶子 full_name 集合 IN 查询 `cfdi_investigator.specialty_name`，一次性 commit |
