@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | `trials_institution_name` | 机构名称汇总表 | name, clean_name, category, source, third_party_id |
 | `trials_institution` | 标准机构表 | name, clean_name, country, province, city |
-| `trials_institution_similarity` | 机构名称相似度表 | source_name, target_name, similarity, target_id |
+| `trials_institution_similarity` | 机构名称相似度表 | source_name, target_aliase_name, target_name, similarity |
 
 ---
 
@@ -142,15 +142,15 @@
 | 4 | `source_province` | String | - | NULL | 源省份 |
 | 5 | `source_city` | String | - | NULL | 源城市 |
 | 6 | `source_district` | String | - | NULL | 源区县 |
-| 7 | `target_name` | String | NOT NULL | - | 目标名称 |
-| 8 | `target_name_len` | Integer | - | NULL | 目标名称长度 |
+| 7 | `target_aliase_name` | String | NOT NULL | - | 目标别名（匹配到的标准 clean_name/alias） |
+| 8 | `target_aliase_name_len` | Integer | - | NULL | 目标别名长度 |
 | 9 | `target_province` | String | - | NULL | 目标省份 |
 | 10 | `target_city` | String | - | NULL | 目标城市 |
 | 11 | `target_district` | String | - | NULL | 目标区县 |
 | 12 | `similarity` | Float | - | NULL | 相似度 |
 | 13 | `source` | String | - | NULL | 来源 |
 | 14 | `third_party_id` | String | - | NULL | 第三方ID |
-| 15 | `target_id` | Integer | - | NULL | 目标ID（关联 trials_institution.id） |
+| 15 | `target_name` | String(512) | - | NULL | 目标标准机构名称（trials_institution.name） |
 | 16 | `sync_guid` | String(36) | NOT NULL, UNIQUE | uuid4 | 同步唯一标识 |
 | 17 | `is_deleted` | Integer | NOT NULL | 0 | 是否删除 |
 | 18 | `created_at` | DateTime | - | CURRENT_TIMESTAMP | 创建时间 |
@@ -163,8 +163,8 @@
 | 索引名 | 字段 | 类型 | 说明 |
 | --- | --- | --- | --- |
 | `idx_trials_institution_similarity_source_name` | source_name | 普通索引 | 按源名称查询 |
-| `idx_trials_institution_similarity_target_id` | target_id | 普通索引 | 按目标ID查询 |
-| `idx_trials_institution_similarity_target_name` | target_name | 普通索引 | 按目标名称查询 |
+| `idx_trials_institution_similarity_target_name` | target_name | 普通索引 | 按标准机构 name 查询 |
+| `idx_trials_institution_similarity_target_aliase_name` | target_aliase_name | 普通索引 | 按目标别名查询 |
 | `idx_trials_institution_similarity_third_party_id` | third_party_id | 普通索引 | 按第三方ID查询 |
 
 ---
@@ -185,11 +185,11 @@
 
 ### trials_institution_similarity 关键字段
 
-- **source_name / target_name**: 相似度比较的源名称与目标名称，均为 NOT NULL
-- **source_name_len / target_name_len**: 名称长度，用于快速过滤长度差异过大的名称对
+- **source_name / target_aliase_name**: 相似度比较的源名称与匹配 alias，target_aliase_name 为 NOT NULL
+- **source_name_len / target_aliase_name_len**: 名称长度，用于快速过滤长度差异过大的名称对
 - **source_province/city/district 与 target_province/city/district**: 源与目标的区域信息，用于区域一致性辅助判断
 - **similarity**: 相似度分数，Float 类型，取值范围 0.0~1.0，值越大表示越相似
-- **target_id**: 关联 `trials_institution` 表的 id，表示目标名称对应的标准机构记录
+- **target_name**: 关联 `trials_institution.name`，表示匹配到的标准机构主名称
 
 ---
 
@@ -214,4 +214,4 @@
 3. **软删除**: 使用 `is_deleted` 字段实现软删除，不物理删除记录
 4. **同步标识**: `sync_guid` 为 UUID 格式，用于跨系统数据同步时的唯一标识
 5. **相似度表无唯一约束**: `trials_institution_similarity` 表没有唯一约束，同一对名称可能存在多条相似度记录（来自不同来源或不同计算批次）
-6. **target_id 关联**: `target_id` 为逻辑外键，指向 `trials_institution.id`，但未建立物理外键约束
+6. **target_name 关联**: `target_name` 为逻辑外键，指向 `trials_institution.name`；旧库在 `create_tables()` 时会自动重命名列并将历史 uid 回填为 name
