@@ -1,16 +1,23 @@
-# trials-spider-runner 全栈开发方案
+# trials-spider-runner 执行器设计方案
 
-## 角色边界
+## 总述
 
-全栈开发工程师负责 `trials-spider-runner` 和 `trials-spider` 目录中的执行能力建设。runner 是真正启动、监控、终止 spider 子进程的组件；`trials-spider` 只做必要的执行协议适配，第一阶段尽量不改动现有 worker 业务逻辑。
+### 角色边界
 
-`trials-web-api` 负责写入任务和暴露查询接口；`trials-web-admin` 负责展示和交互；runner 通过数据库领取任务、更新状态、追加日志。
+全栈开发工程师负责 `trials-spider-runner` 和 `trials-spider` 目录中的执行能力建设。职责划分如下：
 
-## 现有目录基线
+| 组件 | 职责 |
+| --- | --- |
+| `trials-spider-runner` | 真正启动、监控、终止 spider 子进程的组件 |
+| `trials-spider` | 只做必要的执行协议适配，第一阶段尽量不改动现有 worker 业务逻辑 |
+| `trials-web-api` | 负责写入任务和暴露查询接口 |
+| `trials-web-admin` | 负责展示和交互 |
+
+Runner 通过数据库领取任务、更新状态、追加日志，与 Web API 之间无直接 HTTP 通信。
+
+### 现有目录基线
 
 当前仓库已经存在 `trials-spider-runner/`，不是从零新建项目。后续开发应沿用现有目录和分层，避免再创建一套并行结构。
-
-现有关键目录：
 
 ```text
 trials-spider-runner/
@@ -40,14 +47,14 @@ trials-spider-runner/
 现有实现状态：
 
 - `main.py` 已经是常驻 runner 主循环。
-- `common/config.py` 已经从 `trials-spider-runner/config.ini` 读取数据库、路径、并发、心跳、日志配置。
+- `common/config.py` 已经从 `config.ini` 读取数据库、路径、并发、心跳、日志配置。
 - `common/process_manager.py` 已经负责安全构造命令、启动子进程和终止进程。
 - `database/repositories/task_claim.py` 已经负责 pending 任务领取和 stale running 恢复。
 - `database/repositories/task_reporter.py` 已经负责心跳、进程启动信息和完成/失败/终止状态回写。
 - 当前 ORM 仍映射旧表 `sys_task`、`sys_task_spider`、`sys_task_log`。
 - 当前 stdout 主要写入 runner 文件日志，`sys_task_log` 只写最终结果日志；新方案需要改成每次执行过程中持续追加 `task_execution_log`。
 
-## 总体架构
+### 总体架构
 
 ```text
 trials-spider-runner 扫描 trials-spider workers
@@ -64,11 +71,11 @@ trials-web-admin
   -> trials-web-admin 轮询 progress/logs 展示执行情况
 ```
 
-## 表协作关系
+### 表协作关系
 
-runner 主要读写 4 张表：
+Runner 主要读写 4 张表：
 
-| 表 | runner 行为 |
+| 表 | Runner 行为 |
 | --- | --- |
 | `task_spider_worker` | 同步 worker 目录；执行前读取 worker 元信息 |
 | `task_execution` | 领取 pending；更新 running/completed/failed/terminated |
@@ -77,7 +84,11 @@ runner 主要读写 4 张表：
 
 其中 `task_execution_log` 必须按执行过程逐行追加，不能等执行结束只写一条结果。
 
-## 目录改造建议
+---
+
+## 分述
+
+### 一、目录改造建议
 
 不建议再新增 `trials-spider/runner/`，当前已经有独立 `trials-spider-runner/`，应在该目录内完成改造。
 
@@ -122,9 +133,9 @@ trials-spider-runner/
 - 确认前后端不再使用旧表后，再删除 `sys_*` 模型和旧逻辑。
 - `pyproject.toml` 中 `known-first-party = ["common", "database"]` 已符合当前结构，新模块继续放在 `common` 和 `database` 下即可。
 
-## 配置设计
+### 二、配置设计
 
-当前 `trials-spider-runner/config.ini` 已有 `[database]`、`[paths]`、`[runner]`、`[logging]`。建议在现有配置基础上扩展，不重新设计配置文件。
+当前 `config.ini` 已有 `[database]`、`[paths]`、`[runner]`、`[logging]`。建议在现有配置基础上扩展，不重新设计配置文件。
 
 | 配置 | 说明 |
 | --- | --- |
@@ -159,12 +170,12 @@ allow_path_edit = false
 
 安全约束：
 
-- runner 不执行前端传入的命令。
-- runner 不直接执行数据库中的任意 command 字符串。
-- command 字段只作为 runner 生成后的快照，便于审计和展示。
+- Runner 不执行前端传入的命令。
+- Runner 不直接执行数据库中的任意 command 字符串。
+- command 字段只作为 Runner 生成后的快照，便于审计和展示。
 - 真正执行参数必须由 `task_spider_worker` 的白名单字段生成。
 
-## worker 目录同步
+### 三、Worker 目录同步
 
 新增 `common/worker_catalog_sync.py`，用于扫描 `trials-spider` 中的 worker 并写入 `task_spider_worker`。
 
@@ -192,7 +203,7 @@ trials-spider/apps/*/workers/*/run.py
 2. 按 `app_name + worker_dir` 查询 `task_spider_worker`。
 3. 不存在则插入，默认 `enabled=true`。
 4. 已存在则更新模块路径、默认配置路径、工作目录等系统字段。
-5. 数据库存在但文件系统不存在的 worker，建议标记 `enabled=false`，不直接删除。
+5. 数据库存在但文件系统不存在的 worker，标记 `enabled=false`，不直接删除。
 6. 用户维护的 `display_name`、`description`、`risk_level` 不被扫描程序覆盖，除非为空。
 
 `worker_name` 与 `config.ini` 的关系：
@@ -202,14 +213,14 @@ trials-spider/apps/*/workers/*/run.py
 - `[institution]`、`[database]`、`[log]` 这类公共 section 不默认写入 `task_spider_worker`。
 - 如果目录名和 section key 不一致，优先以 `workers/__init__.py` 或 worker 注册表里的映射为准。
 
-同步入口可以有两种：
+同步入口：
 
-- runner 启动时自动同步一次。
-- 提供命令：`cd trials-spider-runner && python -m common.worker_catalog_sync`，由 API 或运维手动触发。
+- Runner 启动时自动同步一次。
+- 提供命令 `cd trials-spider-runner && python -m common.worker_catalog_sync`，由 API 或运维手动触发。
 
-## config.ini 管理
+### 四、config.ini 管理
 
-如果需要通过 UI 修改 `trials-spider` 中的 `config.ini`，建议新增 `common/spider_config_manager.py`，由后端 API 调用或由 runner 暴露受控命令执行。
+新增 `common/spider_config_manager.py`，由后端 API 调用或由 Runner 暴露受控命令执行。
 
 职责：
 
@@ -221,7 +232,7 @@ trials-spider/apps/*/workers/*/run.py
 - 写入前备份，写入时保留注释和顺序。
 - 写入后记录 `task_spider_config_change` 审计数据。
 
-第一阶段建议只允许修改 worker section，例如 `[clean_cde_trial]`、`[country_code]`、`[accept]`。公共 section 默认只读：
+Section 权限：
 
 ```text
 [main]       只读
@@ -270,14 +281,14 @@ trials-spider/apps/*/workers/*/run.py
 部署选择：
 
 - 如果 `trials-web-api` 与 `trials-spider` 在同一机器且共享文件系统，API 可以直接调用配置管理模块。
-- 如果 API 与 runner 分开部署，建议由 API 写入配置修改请求，再由 runner 执行落盘，避免 API 直接访问远程文件系统。
+- 如果 API 与 Runner 分开部署，建议由 API 写入配置修改请求，再由 Runner 执行落盘，避免 API 直接访问远程文件系统。
 - 不建议让前端上传完整 `config.ini` 内容覆盖文件。
 
-## 任务领取协议
+### 五、任务领取协议
 
-runner 周期性扫描 `task_execution.status=0` 的任务。领取必须是原子操作，避免多个 runner 重复执行同一任务。
+Runner 周期性扫描 `task_execution.status=0` 的任务。领取必须是原子操作，避免多个 Runner 重复执行同一任务。
 
-伪 SQL：
+原子领取伪 SQL：
 
 ```sql
 UPDATE task_execution
@@ -293,24 +304,24 @@ WHERE id = :execution_id
 
 - `task_spider_execution.runner_id`
 - `task_spider_execution.heartbeat_at`
-- `task_execution_log` 写入 system 日志：“runner 已领取任务”
+- `task_execution_log` 写入 system 日志："runner 已领取任务"
 
-多 runner 场景流程：
+多 Runner 场景流程：
 
 1. 查询少量 pending execution id。
 2. 逐个尝试原子领取。
 3. 领取成功才启动子进程。
-4. 领取失败说明已被其他 runner 拿走，跳过。
+4. 领取失败说明已被其他 Runner 拿走，跳过。
 
 现有代码调整点：
 
-- `database/repositories/task_claim.py` 保留文件名，但把 `SysTask`、`SysTaskSpider` 替换为 `TaskExecution`、`TaskSpiderExecution`。
+- `task_claim.py` 保留文件名，但把 `SysTask`、`SysTaskSpider` 替换为 `TaskExecution`、`TaskSpiderExecution`。
 - `SPIDER_TASK_TYPE = 9001` 可保留为兼容常量，但新表中建议使用 `task_type="spider_worker"`。
 - `list_pending_task_ids` 建议改名或补充为 `list_pending_execution_ids`，返回 `task_execution.id`。
 - `claim_task` 建议改为 `claim_execution`；如果为了减少改动保留函数名，也要在注释里说明参数已是 execution id。
 - 领取成功后写入 `task_spider_execution.runner_id`、`heartbeat_at`，并追加一条 `task_execution_log` system 日志。
 
-## 命令生成
+### 六、命令生成
 
 第一阶段只支持执行单个 worker。
 
@@ -328,24 +339,24 @@ cd trials-spider
 python D:\projects\trials\trials-spider\apps\region\workers\1_country_code\run.py
 ```
 
-runner 写入 `task_spider_execution.command` 的快照可以是：
+Runner 写入 `task_spider_execution.command` 的快照：
 
 ```text
 python D:\projects\trials\trials-spider\apps\region\workers\1_country_code\run.py
 ```
 
-注意：
+注意事项：
 
-- `cwd` 第一阶段固定为 `trials_spider_root`，沿用当前 `common/process_manager.py` 的执行方式。
+- `cwd` 第一阶段固定为 `trials_spider_root`，沿用当前 `process_manager.py` 的执行方式。
 - worker 脚本路径必须落在 `trials_spider_root/apps/{app_name}/workers/{worker_dir}/run.py` 下。
-- 当前 `common/process_manager.py` 已经使用 `run.py` 脚本路径执行，且 `cwd` 为 `trials-spider` 根目录；方案应沿用这个方式。
+- 当前 `process_manager.py` 已经使用 `run.py` 脚本路径执行，且 `cwd` 为 `trials-spider` 根目录；方案应沿用这个方式。
 - `worker_dir` 必须来自 `task_spider_worker`，并经过扫描或白名单校验。
 - `worker_module` 可继续保存为审计字段，但不作为第一阶段实际执行入口。
 - 不接受 UI 传入 command。
 - 不支持任意 shell 字符串拼接，使用 `subprocess.Popen(args=[...])`。
 - 现有 `_build_child_env` 已注入 `PYTHONPATH=trials-spider`，继续保留，保证 `apps/common/database` 等根包可导入。
 
-## 子进程管理
+### 七、子进程管理
 
 启动建议：
 
@@ -370,7 +381,7 @@ process = subprocess.Popen(
 
 现有代码调整点：
 
-- `common/process_manager.py` 的 `build_safe_process_args` 当前接收 `SysTaskSpider`，需要改为接收 `TaskSpiderExecution`，并从其快照字段中读取 `app_name`、`worker_dir`、`run_mode`。
+- `process_manager.py` 的 `build_safe_process_args` 当前接收 `SysTaskSpider`，需要改为接收 `TaskSpiderExecution`，并从其快照字段中读取 `app_name`、`worker_dir`、`run_mode`。
 - 现有 `start_process` 可以保留。
 - Windows 下当前只 terminate 当前进程；如果 worker 会启动浏览器，后续建议引入 `psutil` 终止进程树。
 
@@ -378,9 +389,9 @@ Windows 注意：
 
 - 如 worker 会启动浏览器或 Playwright，终止时要处理子进程树。
 - 可以评估使用 `psutil` 来终止进程树。
-- runner 异常退出后，需要有 running 任务恢复策略。
+- Runner 异常退出后，需要有 running 任务恢复策略。
 
-## 日志采集
+### 八、日志采集
 
 第一阶段以 stdout/stderr 捕获为主。
 
@@ -405,18 +416,18 @@ Windows 注意：
 
 - 不同 worker 日志文件命名可能不一致。
 - 文件刷新和轮转不稳定。
-- stdout/stderr 更适合 runner 统一采集并写入数据库。
+- stdout/stderr 更适合 Runner 统一采集并写入数据库。
 
 第二阶段可以补充 tail log file，用于下载完整日志或补足三方库不走 stdout 的日志。
 
 现有代码调整点：
 
 - `main.py` 当前在读取 stdout 时只写 runner 文件日志，不逐行写入数据库。
-- `database/repositories/task_reporter.py` 当前 `write_task_result_log` 注释为“每个任务只保留一条 sys_task_log”，需要改为 `write_execution_log`，每行追加 `task_execution_log`。
+- `task_reporter.py` 当前 `write_task_result_log` 注释为"每个任务只保留一条 sys_task_log"，需要改为 `write_execution_log`，每行追加 `task_execution_log`。
 - 日志行号建议在 `_run_task` 内维护 `line_no` 计数，或由 Repository 查询当前 execution 最大 `line_no` 后递增。
 - 完成、失败、终止时仍然额外写一条 `stream=system` 的结果日志。
 
-## 进度策略
+### 九、进度策略
 
 第一阶段不追求精确百分比：
 
@@ -430,7 +441,7 @@ Windows 注意：
 
 增强阶段：
 
-- 解析 worker 输出中的“步骤N”日志。
+- 解析 worker 输出中的"步骤N"日志。
 - 在 `BaseWorker.step(...)` 中增加可选 progress callback。
 - worker 结束时输出机器可读摘要。
 
@@ -440,34 +451,37 @@ Windows 注意：
 __TRIALS_WORKER_RESULT__ {"ok": true, "total": 100, "inserted": 80, "skipped": 20, "error": 0}
 ```
 
-runner 识别该行后可以写入执行结果摘要，前端展示更清晰。
+Runner 识别该行后可以写入执行结果摘要，前端展示更清晰。
 
-## 终止任务
+### 十、终止任务
 
 终止流程：
 
 1. API 写入 `task_spider_execution.terminate_requested_at`。
-2. runner 循环中检测该字段。
-3. runner 向子进程发送 terminate。
+2. Runner 循环中检测该字段。
+3. Runner 向子进程发送 terminate。
 4. 超过 `terminate_timeout_seconds` 仍未退出则 kill。
 5. 更新 `task_execution.status=4`。
-6. 写入 system 日志：“任务已终止”。
+6. 写入 system 日志："任务已终止"。
 
-如果任务仍是 pending，API 可直接标记 `terminated`，runner 不需要领取。
+边界情况：
 
-如果 runner 已离线，前端可通过 `heartbeat_at` 超时提示“runner 可能离线”，但不要在 API 中直接 kill 进程。
+- 如果任务仍是 pending，API 可直接标记 `terminated`，Runner 不需要领取。
+- 如果 Runner 已离线，前端可通过 `heartbeat_at` 超时提示"runner 可能离线"，但不要在 API 中直接 kill 进程。
 
-## running 任务恢复
+### 十一、running 任务恢复
 
-runner 重启后需要处理历史 running 任务：
+Runner 重启后需要处理历史 running 任务。
 
 策略建议：
 
-- 如果 `runner_id` 是当前 runner，且本机 PID 不存在，标记 failed，并写 system 日志。
+- 如果 `runner_id` 是当前 Runner，且本机 PID 不存在，标记 failed，并写 system 日志。
 - 如果 `heartbeat_at` 超过阈值，标记 failed 或 runner_lost，第一阶段可先标记 failed。
 - 如果 PID 仍存在且可确认是当前任务进程，可选择重新接管；第一阶段不建议做复杂接管。
 
-## 主循环伪代码
+### 十二、主循环与单任务执行
+
+主循环伪代码：
 
 ```python
 def main() -> None:
@@ -520,13 +534,13 @@ def run_execution(execution_id: int) -> None:
         mark_failed(execution_id, str(exc))
 ```
 
-## 对 trials-spider 的适配
+### 十三、对 trials-spider 的适配
 
 第一阶段尽量不改现有 worker：
 
 - 保持 `apps/*/workers/*/run.py` 结构。
 - 保持现有 `python apps/{app_name}/workers/{worker_dir}/run.py` 可执行方式。
-- 保持现有日志输出，runner 捕获 stdout/stderr。
+- 保持现有日志输出，Runner 捕获 stdout/stderr。
 - 如 worker 当前不向 stdout 输出关键日志，可少量补充必要日志。
 
 第二阶段增强：
@@ -536,7 +550,9 @@ def run_execution(execution_id: int) -> None:
 - 统一输出最终 JSON 摘要。
 - 对浏览器类 worker 增加更明确的清理钩子，降低终止后的残留进程风险。
 
-## 第一阶段开发顺序
+### 十四、开发顺序与验收
+
+第一阶段开发顺序：
 
 1. 在 `database/models/task/` 新增 `task_*` 模型，暂时保留 `database/models/system/` 下的旧 `sys_*` 模型。
 2. 在 `database/repositories/` 新增 worker 目录、执行日志、配置审计 Repository。
@@ -548,24 +564,51 @@ def run_execution(execution_id: int) -> None:
 8. 改造 `main.py`，启动时可同步 worker 目录，主循环读取新的 pending execution。
 9. 验证完成后再考虑删除旧 `sys_*` 模型和兼容代码。
 
-## 第一阶段验收
+第一阶段验收清单：
 
-- [ ] runner 能扫描 `trials-spider/apps/*/workers/*/run.py` 并写入 `task_spider_worker`。
+- [ ] Runner 能扫描 `trials-spider/apps/*/workers/*/run.py` 并写入 `task_spider_worker`。
 - [ ] 每个 worker 在基础采集任务表中只有一条有效数据。
-- [ ] runner 能领取 `task_execution.status=0` 的任务。
-- [ ] runner 能根据 `source_worker_id` 执行指定 worker。
-- [ ] runner 能写入 PID、runner_id、heartbeat、command 快照。
-- [ ] runner 能把 stdout/stderr 持续追加到 `task_execution_log`，不是只写最终结果。
+- [ ] Runner 能领取 `task_execution.status=0` 的任务。
+- [ ] Runner 能根据 `source_worker_id` 执行指定 worker。
+- [ ] Runner 能写入 PID、runner_id、heartbeat、command 快照。
+- [ ] Runner 能把 stdout/stderr 持续追加到 `task_execution_log`，不是只写最终结果。
 - [ ] 子进程退出码 0 时标记 completed。
 - [ ] 子进程退出码非 0 或异常时标记 failed。
-- [ ] API 请求终止后 runner 能停止子进程并标记 terminated。
-- [ ] runner 重启后不会重复执行已 running 的历史任务。
+- [ ] API 请求终止后 Runner 能停止子进程并标记 terminated。
+- [ ] Runner 重启后不会重复执行已 running 的历史任务。
 
-## 风险与注意事项
+### 十五、风险与注意事项
 
 - 不要执行数据库中未经校验的任意命令。
 - 不要让 Web API 阻塞等待 spider 执行完成。
 - 日志表增长会很快，需要后续设计归档或清理策略。
-- 多 runner 场景必须保证领取任务是原子操作。
+- 多 Runner 场景必须保证领取任务是原子操作。
 - Windows 下需要认真处理进程树终止。
-- 浏览器类 worker 失败时可能残留浏览器进程，需要在 runner 或 worker 清理钩子中处理。
+- 浏览器类 worker 失败时可能残留浏览器进程，需要在 Runner 或 worker 清理钩子中处理。
+
+---
+
+## 总结
+
+### 设计要点
+
+1. **沿用现有结构**：在 `trials-spider-runner/` 内完成改造，不新增并行目录。
+2. **表结构迁移**：从 `sys_*` 表迁移到 `task_*` 表，保留旧模型直到前后端切换完成。
+3. **配置扩展**：在现有 `config.ini` 基础上新增 Worker 目录同步和配置编辑白名单段。
+4. **安全第一**：命令由白名单字段生成、配置编辑受控、不接受前端命令拼接。
+5. **日志逐行追加**：`task_execution_log` 必须按执行过程逐行写入，不能只写最终结果。
+6. **原子领取**：多 Runner 场景下通过 `UPDATE ... WHERE status=pending` 保证领取原子性。
+7. **渐进增强**：第一阶段保持现有 worker 不变，第二阶段再引入 reporter 和进度上报。
+
+### 关键约定
+
+| 约定 | 说明 |
+| --- | --- |
+| 任务类型 | 新表使用 `task_type="spider_worker"` |
+| 状态码 | 0=pending, 1=running, 2=completed, 3=failed, 4=terminated |
+| 进度策略 | 第一阶段 running=1, 完成=100，不追求精确百分比 |
+| 执行入口 | `trials_spider_root/apps/{app_name}/workers/{worker_dir}/run.py` |
+| 工作目录 | `cwd` 固定为 `trials_spider_root` |
+| 同步策略 | 文件系统消失的 worker 仅 `enabled=false`，不物理删除 |
+| 配置编辑 | 只允许改 Worker 专属 section，未登记 key 拒绝 |
+| 日志来源 | 第一阶段以 stdout/stderr 捕获为主，不依赖文件 tail |

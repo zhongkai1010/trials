@@ -1,10 +1,12 @@
-# trials-web-admin 前端开发方案
+# trials-web-admin 前端页面设计方案
 
-## 角色边界
+## 总述
+
+### 角色边界
 
 前端开发工程师负责 `trials-web-admin` 中的任务管理菜单、worker 基础目录页面、任务执行记录页面、任务详情和实时日志展示。前端不直接访问 `trials-spider`，不拼接命令，不读取服务器日志文件，所有能力都通过 `trials-web-api` 提供的接口完成。
 
-## 菜单设计
+### 菜单设计
 
 建议新增独立主菜单：
 
@@ -25,7 +27,7 @@
 
 `执行日志` 和 `执行器状态` 可以先作为二阶段功能；第一阶段日志可放在任务详情抽屉中展示。
 
-## 页面与路由建议
+### 页面与路由
 
 ```text
 src/views/task/
@@ -50,7 +52,7 @@ src/views/task/
    └─ index.vue
 ```
 
-API 目录建议：
+API 目录：
 
 ```text
 src/api/task/spider-worker/
@@ -66,11 +68,15 @@ src/api/task/execution/
 └─ model/index.ts
 ```
 
-如果项目现有菜单习惯放在 `system` 下，也可以使用 `src/views/system/task/`，但 UI 菜单上建议仍然独立展示为“任务管理”。
+如果项目现有菜单习惯放在 `system` 下，也可以使用 `src/views/system/task/`，但 UI 菜单上建议仍然独立展示为"任务管理"。
 
-## API 函数建议
+---
 
-### 采集任务目录
+## 分述
+
+### 一、API 函数设计
+
+#### 1.1 采集任务目录
 
 ```ts
 /**
@@ -99,7 +105,7 @@ export async function syncTaskSpiderWorkers() {}
 export async function updateTaskSpiderWorker(data: TaskSpiderWorkerUpdateParam) {}
 ```
 
-### 采集配置
+#### 1.2 采集配置
 
 ```ts
 /**
@@ -135,7 +141,7 @@ export async function updateTaskSpiderConfig(data: TaskSpiderConfigUpdateParam) 
 export async function pageTaskSpiderConfigChangeLogs(params?: TaskSpiderConfigChangeLogQuery) {}
 ```
 
-### 任务执行
+#### 1.3 任务执行
 
 ```ts
 /**
@@ -187,7 +193,7 @@ export async function listTaskExecutionLogs(params: TaskExecutionLogQuery) {}
 export async function terminateTaskExecution(id: number) {}
 ```
 
-## 前端模型建议
+### 二、前端模型设计
 
 ```ts
 export interface TaskSpiderWorkerRead {
@@ -296,7 +302,7 @@ export interface TaskExecutionLogRead {
 }
 ```
 
-## 采集任务目录页面
+### 三、采集任务目录页面
 
 页面目标：让管理员知道当前有哪些 `trials-spider` worker 可以执行，并从目录中选择 worker 创建执行任务。
 
@@ -339,14 +345,14 @@ export interface TaskExecutionLogRead {
 - `displayName` 是中文展示名，默认来自 `[clean_cde_trial]` 下的 `name`。
 - 前端编辑 worker 展示信息时不允许修改 `workerName`、`workerDir`、`workerModule`、`configPath`。
 
-## 采集配置页面
+### 四、采集配置页面
 
 页面目标：让管理员在 UI 中查看和修改 `trials-spider/apps/{appName}/config.ini` 中与 worker 相关的安全配置项。
 
 入口：
 
-- “任务管理 / 采集配置”菜单。
-- “采集任务目录”行操作中的“配置”。
+- "任务管理 / 采集配置"菜单。
+- "采集任务目录"行操作中的"配置"。
 
 布局建议：
 
@@ -365,16 +371,16 @@ export interface TaskExecutionLogRead {
 - 表单只渲染后端返回 `editable=true` 的字段为可编辑控件。
 - `boolean` 使用开关，`integer`/`float` 使用数字输入，`url`/`path` 使用文本输入并显示风险提示。
 - 保存前先调用 preview 接口展示 diff，再二次确认保存。
-- 修改 `name` 后可以提示“是否同步为任务目录展示名称”，但默认不覆盖 `task_spider_worker.displayName`。
+- 修改 `name` 后可以提示"是否同步为任务目录展示名称"，但默认不覆盖 `task_spider_worker.displayName`。
 
 不允许前端能力：
 
 - 不允许手动输入任意 config 文件路径。
 - 不允许新增任意 section。
 - 不允许修改后端标记为 `editable=false` 的字段。
-- 不允许把配置编辑和“创建执行任务”放在同一个提交动作中，避免用户误以为本次执行有独立配置快照。
+- 不允许把配置编辑和"创建执行任务"放在同一个提交动作中，避免用户误以为本次执行有独立配置快照。
 
-## 创建执行任务弹框
+### 五、创建执行任务弹框
 
 组件建议：`spider-worker-create-execution.vue`
 
@@ -395,7 +401,7 @@ export interface TaskExecutionLogRead {
 | taskDescription | 可选 |
 | configOverride | 第一阶段可隐藏，后续再做高级配置 |
 
-## 任务执行记录页面
+### 六、任务执行记录页面
 
 页面目标：展示每一次任务执行的状态和结果。
 
@@ -436,11 +442,11 @@ export interface TaskExecutionLogRead {
 
 操作约束：
 
-- `pending` / `running` 可显示“终止”。
+- `pending` / `running` 可显示"终止"。
 - `completed` / `failed` / `terminated` 不允许终止。
-- “重跑”可作为二阶段功能，基于原 `sourceWorkerId` 重新创建任务。
+- "重跑"可作为二阶段功能，基于原 `sourceWorkerId` 重新创建任务。
 
-## 任务详情与日志展示
+### 七、任务详情与日志展示
 
 建议用抽屉或详情页，组件：`task-execution-detail.vue`。
 
@@ -461,7 +467,7 @@ export interface TaskExecutionLogRead {
 - `stderr` 和 `error` 使用不同颜色突出。
 - 日志内容较长时横向滚动或换行，避免撑破页面。
 
-## 轮询策略
+### 八、轮询策略
 
 第一阶段使用轮询，足够稳定且实现成本低。
 
@@ -499,10 +505,10 @@ const poll = async () => {
 接口失败处理：
 
 - 偶发失败只在日志区显示轻提示，不频繁弹窗。
-- 连续失败可暂停轮询并显示“连接异常，请刷新”。
+- 连续失败可暂停轮询并显示"连接异常，请刷新"。
 - 页面隐藏时可降低轮询频率，避免无效请求。
 
-## SSE 升级方向
+### 九、SSE 升级方向
 
 第二阶段可增加：
 
@@ -518,14 +524,40 @@ GET /api/admin/task-execution/events?id=1001
 
 SSE 是增强项，不影响第一阶段轮询实现。
 
-## 第一阶段验收
+### 十、第一阶段验收
 
-- [ ] 菜单中存在“任务管理”主菜单。
-- [ ] “采集任务目录”可以展示 `task_spider_worker`。
+- [ ] 菜单中存在"任务管理"主菜单。
+- [ ] "采集任务目录"可以展示 `task_spider_worker`。
 - [ ] 可以从 worker 行创建执行任务。
 - [ ] 创建任务时前端不传命令，只传 `workerId` 和任务说明。
-- [ ] “任务执行记录”可以展示状态、进度、时间、PID、执行器。
+- [ ] "任务执行记录"可以展示状态、进度、时间、PID、执行器。
 - [ ] 详情打开后能自动轮询状态和增量日志。
 - [ ] 日志不会重复追加。
 - [ ] 完成、失败、终止后停止轮询。
 - [ ] pending/running 任务可以发起终止请求。
+
+---
+
+## 总结
+
+### 设计要点
+
+1. **菜单独立**：新增"任务管理"主菜单，与系统管理分离。
+2. **不拼接命令**：前端只传 `workerId`，命令由 Runner 基于白名单生成。
+3. **配置编辑受控**：只渲染 `editable=true` 字段，保存前预览 diff。
+4. **增量日志轮询**：按 `afterId` 增量查询，避免重复追加。
+5. **轮询自动停止**：任务进入终态后停止轮询，组件卸载时清理定时器。
+6. **页面跳转联动**：worker 目录、执行记录、执行详情之间可互相跳转筛选。
+7. **SSE 预留**：第一阶段轮询，第二阶段可升级为 SSE 推送。
+
+### 关键约定
+
+| 约定 | 说明 |
+| --- | --- |
+| 创建任务 | 只传 `workerId` + 任务名 + 说明，不传命令 |
+| 配置编辑 | 只改 Worker 专属 section，`editable=false` 字段不可改 |
+| 日志增量 | 按 `afterId` 查询，`lastId` 更新到本地 |
+| 轮询间隔 | 默认 2 秒，页面隐藏可降频 |
+| 轮询停止 | status 为 2/3/4 时停止 |
+| 状态标签 | 0=info, 1=primary, 2=success, 3=danger, 4=warning |
+| 终止约束 | pending/running 可终止，终态不可终止 |

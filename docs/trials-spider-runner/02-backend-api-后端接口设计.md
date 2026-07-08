@@ -1,14 +1,16 @@
-# trials-web-api 后端开发方案
+# trials-web-api 后端接口设计方案
 
-## 角色边界
+## 总述
+
+### 角色边界
 
 后端开发工程师负责 `trials-web-api` 中的任务数据模型、API 契约、Service 编排和数据库访问。后端不直接启动 `trials-spider` 进程，只负责把前端的任务指令转化为数据库中的待执行任务，并向 UI 提供任务目录、执行记录、执行进度、执行日志和终止指令接口。
 
-真正执行采集程序的是 `trials-spider-runner`。后端与 runner 通过数据库协作，不通过 HTTP 同步等待采集完成。
+真正执行采集程序的是 `trials-spider-runner`。后端与 Runner 通过数据库协作，不通过 HTTP 同步等待采集完成。
 
-## 核心变化
+### 核心变化
 
-本次重构在现有 `sys_task`、`sys_task_spider`、`sys_task_log` 基础上调整为 `task_` 前缀，并新增“基础采集任务表”。
+本次重构在现有 `sys_task`、`sys_task_spider`、`sys_task_log` 基础上调整为 `task_` 前缀，并新增"基础采集任务表"。
 
 新模型关系：
 
@@ -28,17 +30,21 @@ task_spider_execution    spider 执行上下文表，替代 sys_task_spider
 task_execution_log       执行日志表，替代 sys_task_log
 ```
 
-关键约定：
+### 关键约定
 
 - `task_spider_worker` 是可选 worker 目录，不是执行历史。
 - UI 创建任务时只能从 `task_spider_worker` 中选择一个启用的 worker。
 - 每次创建任务都会新增一条 `task_execution` 和一条 `task_spider_execution`。
 - 每次执行过程中都持续追加多条 `task_execution_log`，不能只在任务结束时写一条结果。
-- 前端不传 shell 命令；命令由后端或 runner 基于 worker 目录和白名单规则生成。
+- 前端不传 shell 命令；命令由后端或 Runner 基于 worker 目录和白名单规则生成。
 
-## 表设计建议
+---
 
-### task_spider_worker
+## 分述
+
+### 一、表设计
+
+#### 1.1 task_spider_worker
 
 基础采集任务表，存放 `trials-spider` 目录中可执行的 worker。一个 worker 一条数据，供创建任务时选择。
 
@@ -84,11 +90,11 @@ uniq_task_spider_worker_app_dir(app_name, worker_dir, is_deleted)
 | 执行参数 | `app_name`、`worker_name`、`worker_dir`、`worker_module`、`default_config_path`、`cwd`、`run_mode` | 不允许通过普通后台编辑接口修改，只能由扫描同步或受控初始化逻辑维护 |
 | 系统字段 | `id`、`created_at`、`updated_at`、`is_deleted` | 由系统维护 |
 
-这样可以让管理员优化 UI 展示和任务管理信息，同时避免误改程序执行路径、模块名、工作目录等关键参数导致 runner 执行错误或产生安全风险。
+这样可以让管理员优化 UI 展示和任务管理信息，同时避免误改程序执行路径、模块名、工作目录等关键参数导致 Runner 执行错误或产生安全风险。
 
-### task_execution
+#### 1.2 task_execution
 
-通用任务执行主表，替代 `sys_task`。保留现有写入逻辑：创建任务时写 pending，runner 领取后更新 running，结束后更新 completed/failed/terminated。
+通用任务执行主表，替代 `sys_task`。保留现有写入逻辑：创建任务时写 pending，Runner 领取后更新 running，结束后更新 completed/failed/terminated。
 
 | 字段 | 类型建议 | 说明 |
 | --- | --- | --- |
@@ -113,14 +119,14 @@ uniq_task_spider_worker_app_dir(app_name, worker_dir, is_deleted)
 | status | 含义 | 写入方 |
 | --- | --- | --- |
 | 0 | pending，待执行 | API |
-| 1 | running，执行中 | runner |
-| 2 | completed，完成 | runner |
-| 3 | failed，失败 | runner |
-| 4 | terminated，已终止 | API 或 runner |
+| 1 | running，执行中 | Runner |
+| 2 | completed，完成 | Runner |
+| 3 | failed，失败 | Runner |
+| 4 | terminated，已终止 | API 或 Runner |
 
-### task_spider_execution
+#### 1.3 task_spider_execution
 
-spider 专属执行上下文表，替代 `sys_task_spider`。该表记录本次执行使用哪个 worker、runner 进程信息、终止请求和心跳。
+spider 专属执行上下文表，替代 `sys_task_spider`。该表记录本次执行使用哪个 worker、Runner 进程信息、终止请求和心跳。
 
 | 字段 | 类型建议 | 说明 |
 | --- | --- | --- |
@@ -132,15 +138,15 @@ spider 专属执行上下文表，替代 `sys_task_spider`。该表记录本次�
 | `worker_dir` | varchar(128) | 执行时快照 |
 | `worker_module` | varchar(255) | 执行时快照 |
 | `run_mode` | varchar(32) | `worker` / `app` |
-| `command` | varchar(1000) | runner 生成的命令快照，仅展示和审计 |
+| `command` | varchar(1000) | Runner 生成的命令快照，仅展示和审计 |
 | `cwd` | varchar(500) | 子进程工作目录 |
 | `config_path` | varchar(500) nullable | 配置路径 |
 | `config_override` | json/text nullable | 本次执行覆盖参数，第一阶段可不做 |
 | `pid` | int nullable | 子进程 PID |
 | `exit_code` | int nullable | 子进程退出码 |
-| `runner_id` | varchar(128) nullable | 领取任务的 runner |
+| `runner_id` | varchar(128) nullable | 领取任务的 Runner |
 | `log_file` | varchar(500) nullable | 原始日志文件路径 |
-| `heartbeat_at` | datetime nullable | runner 心跳时间 |
+| `heartbeat_at` | datetime nullable | Runner 心跳时间 |
 | `terminate_requested_at` | datetime nullable | 用户请求终止时间 |
 | `created_at` | datetime | 创建时间 |
 | `updated_at` | datetime | 更新时间 |
@@ -151,7 +157,7 @@ spider 专属执行上下文表，替代 `sys_task_spider`。该表记录本次�
 uniq_task_spider_execution_execution_id(execution_id)
 ```
 
-### task_execution_log
+#### 1.4 task_execution_log
 
 执行日志表，替代 `sys_task_log`。日志是执行过程的增量记录，每次执行都会写入多条，不只写最终结果。
 
@@ -172,9 +178,9 @@ idx_task_execution_log_execution_id_id(execution_id, id)
 idx_task_execution_log_created_at(created_at)
 ```
 
-## API 模块建议
+### 二、API 模块建议
 
-建议按“worker 目录”和“任务执行”拆分：
+建议按"worker 目录"和"任务执行"拆分：
 
 ```text
 trials-web-api/app/routers/admin/task_spider_worker.py
@@ -196,9 +202,9 @@ trials-web-api/app/database/repositories/system/task_spider_execution.py
 trials-web-api/app/database/repositories/system/task_execution_log.py
 ```
 
-## 接口清单目录
+### 三、接口清单
 
-### 采集任务目录
+#### 3.1 采集任务目录
 
 | 方法 | 接口 | 用途 | 阶段 |
 | --- | --- | --- | --- |
@@ -206,7 +212,7 @@ trials-web-api/app/database/repositories/system/task_execution_log.py
 | POST | `/api/admin/task-spider-worker/sync` | 同步 `trials-spider` worker 到 `task_spider_worker` | 第一阶段 |
 | PUT | `/api/admin/task-spider-worker/update` | 修改 worker 展示信息、启用状态、风险等级和排序 | 第一阶段 |
 
-### 采集配置
+#### 3.2 采集配置
 
 | 方法 | 接口 | 用途 | 阶段 |
 | --- | --- | --- | --- |
@@ -215,7 +221,7 @@ trials-web-api/app/database/repositories/system/task_execution_log.py
 | PUT | `/api/admin/task-spider-config/update` | 保存白名单内的 `config.ini` 配置修改 | 第一阶段 |
 | GET | `/api/admin/task-spider-config/change-log` | 查询配置修改审计记录 | 第一阶段 |
 
-### 执行任务
+#### 3.3 执行任务
 
 | 方法 | 接口 | 用途 | 阶段 |
 | --- | --- | --- | --- |
@@ -225,16 +231,16 @@ trials-web-api/app/database/repositories/system/task_execution_log.py
 | GET | `/api/admin/task-execution/progress` | 查询执行状态、进度、心跳和错误信息 | 第一阶段 |
 | POST | `/api/admin/task-execution/terminate` | 请求终止 pending/running 任务 | 第一阶段 |
 
-### 执行日志
+#### 3.4 执行日志
 
 | 方法 | 接口 | 用途 | 阶段 |
 | --- | --- | --- | --- |
 | GET | `/api/admin/task-execution/logs` | 按 `afterId` 增量查询执行日志 | 第一阶段 |
 | GET | `/api/admin/task-execution/events` | SSE 推送进度和日志 | 第二阶段 |
 
-## API 设计
+### 四、API 设计
 
-### config.ini 修改原则
+#### 4.1 config.ini 修改原则
 
 后台可以提供 API 修改 `trials-spider/apps/{app_name}/config.ini`，但它属于执行配置能力，和 `task_spider_worker` 展示信息编辑分开设计。
 
@@ -248,7 +254,7 @@ trials-web-api/app/database/repositories/system/task_execution_log.py
 - 文件写入要保留注释和原有结构，避免使用会重排或丢注释的简单 `configparser.write()` 直接覆盖原文件。
 - 修改 `config.ini` 不影响已经创建的 `task_execution` 快照，只影响之后创建和执行的任务。
 
-### 查询 worker 目录
+#### 4.2 查询 worker 目录
 
 ```http
 GET /api/admin/task-spider-worker/list
@@ -281,7 +287,7 @@ Query：
 }
 ```
 
-### 同步 worker 目录
+#### 4.3 同步 worker 目录
 
 ```http
 POST /api/admin/task-spider-worker/sync
@@ -289,7 +295,7 @@ POST /api/admin/task-spider-worker/sync
 
 用途：
 
-- 从 runner 或后端配置中同步 `trials-spider/apps/*/workers/*`。
+- 从 Runner 或后端配置中同步 `trials-spider/apps/*/workers/*`。
 - 新发现的 worker 插入 `task_spider_worker`。
 - 已存在的 worker 只更新模块路径、默认配置、工作目录等程序扫描字段。
 - 已由管理员维护过的展示信息不应被同步覆盖；如 `display_name`、`description` 为空，可在首次同步时填充默认值。
@@ -305,7 +311,7 @@ POST /api/admin/task-spider-worker/sync
 4. 如果 section 存在且有 `name`，首次插入时将 `display_name` 设置为该 `name`。
 5. 如果 section 不存在，`display_name` 可以退化为 `worker_name`，并在同步结果中提示配置缺失。
 
-### 更新 worker 展示信息
+#### 4.4 更新 worker 展示信息
 
 ```http
 PUT /api/admin/task-spider-worker/update
@@ -375,9 +381,9 @@ Service 校验：
 }
 ```
 
-后续如果确实需要修改执行参数，应单独设计“系统级 worker 配置管理”能力，要求更高权限、审计日志和执行安全校验，不与普通展示信息编辑接口混用。
+后续如果确实需要修改执行参数，应单独设计"系统级 worker 配置管理"能力，要求更高权限、审计日志和执行安全校验，不与普通展示信息编辑接口混用。
 
-### 查询 worker 配置
+#### 4.5 查询 worker 配置
 
 ```http
 GET /api/admin/task-spider-config/detail?workerId=1
@@ -427,7 +433,7 @@ GET /api/admin/task-spider-config/detail?workerId=1
 }
 ```
 
-### 预览配置修改
+#### 4.6 预览配置修改
 
 ```http
 POST /api/admin/task-spider-config/preview
@@ -455,7 +461,7 @@ Body：
 - 校验值类型，例如 boolean、integer、float、path、url。
 - 返回修改前后 diff，供前端二次确认。
 
-### 保存配置修改
+#### 4.7 保存配置修改
 
 ```http
 PUT /api/admin/task-spider-config/update
@@ -491,7 +497,7 @@ Service 校验：
 6. 写入前备份原 `config.ini`。
 7. 使用保留注释和顺序的方式修改原文件。
 8. 写入审计日志，记录 operator、appName、section、before、after、remark。
-9. 如果修改了 `name`，可以选择同步更新 `task_spider_worker.display_name`；但只在用户确认“同步展示名”时执行，避免覆盖后台单独维护的展示名。
+9. 如果修改了 `name`，可以选择同步更新 `task_spider_worker.display_name`；但只在用户确认"同步展示名"时执行，避免覆盖后台单独维护的展示名。
 
 返回：
 
@@ -505,7 +511,7 @@ Service 校验：
 }
 ```
 
-### 查询配置修改记录
+#### 4.8 查询配置修改记录
 
 ```http
 GET /api/admin/task-spider-config/change-log?workerId=1&page=1&limit=20
@@ -526,7 +532,7 @@ GET /api/admin/task-spider-config/change-log?workerId=1&page=1&limit=20
 | `created_by` | bigint nullable | 修改人 |
 | `created_at` | datetime | 修改时间 |
 
-### 创建执行任务
+#### 4.9 创建执行任务
 
 ```http
 POST /api/admin/task-execution/create
@@ -564,7 +570,7 @@ Service 流程：
 }
 ```
 
-### 查询执行记录
+#### 4.10 查询执行记录
 
 ```http
 GET /api/admin/task-execution/list
@@ -585,7 +591,7 @@ Query：
 
 返回建议合并 `task_execution` 和 `task_spider_execution` 的展示字段。
 
-### 查询执行详情
+#### 4.11 查询执行详情
 
 ```http
 GET /api/admin/task-execution/detail?id=1001
@@ -613,13 +619,13 @@ GET /api/admin/task-execution/detail?id=1001
 }
 ```
 
-### 查询进度
+#### 4.12 查询进度
 
 ```http
 GET /api/admin/task-execution/progress?id=1001
 ```
 
-第一阶段可直接返回详情中的状态、进度、runner、心跳、错误信息。后续可增加 `runnerOffline`：
+第一阶段可直接返回详情中的状态、进度、Runner、心跳、错误信息。后续可增加 `runnerOffline`：
 
 ```json
 {
@@ -632,7 +638,7 @@ GET /api/admin/task-execution/progress?id=1001
 }
 ```
 
-### 查询增量日志
+#### 4.13 查询增量日志
 
 ```http
 GET /api/admin/task-execution/logs?id=1001&afterId=200&limit=200
@@ -662,7 +668,7 @@ GET /api/admin/task-execution/logs?id=1001&afterId=200&limit=200
 - 按 `execution_id` 和 `id > afterId` 查询，确保前端轮询不重复。
 - 日志接口只读数据库，不读取服务器日志文件。
 
-### 终止执行任务
+#### 4.14 终止执行任务
 
 ```http
 POST /api/admin/task-execution/terminate?id=1001
@@ -671,10 +677,10 @@ POST /api/admin/task-execution/terminate?id=1001
 行为：
 
 - `pending`：API 可直接将 `task_execution.status` 更新为 `terminated`，并写一条 system 日志。
-- `running`：API 写入 `task_spider_execution.terminate_requested_at`，由 runner 停止子进程后标记 `terminated`。
+- `running`：API 写入 `task_spider_execution.terminate_requested_at`，由 Runner 停止子进程后标记 `terminated`。
 - `completed` / `failed` / `terminated`：返回业务错误，不重复终止。
 
-## 数据迁移建议
+### 五、数据迁移建议
 
 如果现有环境已有 `sys_*` 表，可以采用分阶段迁移：
 
@@ -686,13 +692,39 @@ POST /api/admin/task-execution/terminate?id=1001
 
 如果当前尚未上线，可直接按 `task_*` 表实现，不保留 `sys_*` 兼容层。
 
-## 第一阶段验收
+### 六、第一阶段验收
 
 - [ ] `task_spider_worker` 可以维护 worker 基础目录。
 - [ ] UI 创建任务时只能选择启用 worker。
 - [ ] 创建任务会写入 `task_execution` 和 `task_spider_execution`。
 - [ ] 每次执行过程都会追加 `task_execution_log`。
 - [ ] 任务列表能展示 pending/running/completed/failed/terminated。
-- [ ] 详情页能查询进度、runner、PID、心跳和退出码。
+- [ ] 详情页能查询进度、Runner、PID、心跳和退出码。
 - [ ] 前端可以请求终止 pending/running 任务。
 - [ ] 后端不执行 shell 命令，不接收前端传入的命令字符串。
+
+---
+
+## 总结
+
+### 设计要点
+
+1. **表结构迁移**：从 `sys_*` 表迁移到 `task_*` 表，新增 `task_spider_worker` 基础目录表。
+2. **字段维护边界**：展示信息可后台编辑，执行参数只能由扫描同步维护，避免误改导致安全问题。
+3. **命令不前端传入**：前端只传 `workerId`，命令由 Runner 基于 worker 目录和白名单规则生成。
+4. **日志逐行追加**：`task_execution_log` 按执行过程逐行写入，不只写最终结果。
+5. **配置编辑受控**：只允许修改白名单 section/key，写入前备份、写入后审计。
+6. **增量日志查询**：按 `afterId` 增量查询，确保前端轮询不重复。
+7. **分阶段迁移**：保留旧表只读一段时间，确认前后端切换完成后再移除。
+
+### 关键约定
+
+| 约定 | 说明 |
+| --- | --- |
+| 任务类型 | `task_type` 固定为 `spider_worker` |
+| 状态码 | 0=pending, 1=running, 2=completed, 3=failed, 4=terminated |
+| worker_name | 等于 config.ini section key，不存中文 |
+| display_name | 默认来自 config.ini `[section].name` |
+| 日志流类型 | stdout / stderr / log / system |
+| 配置编辑 | 只允许改 Worker 专属 section，未登记 key 拒绝 |
+| 终止逻辑 | pending 由 API 直接标记，running 由 Runner 检测终止请求 |
