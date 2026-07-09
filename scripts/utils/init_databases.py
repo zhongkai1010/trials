@@ -2,7 +2,7 @@
 
 用法::
 
-    python scripts/init_databases.py
+    python scripts/utils/init_databases.py
 
 流程：
 1. 确认数据库存放目录（默认 ``<monorepo>/data/``），回车确认
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 # monorepo 根目录与 trials-spider 包路径
-_ROOT = Path(__file__).resolve().parents[1]
+_ROOT = Path(__file__).resolve().parents[2]
 _SPIDER_ROOT = _ROOT / "trials-spider"
 if str(_SPIDER_ROOT) not in sys.path:
     sys.path.insert(0, str(_SPIDER_ROOT))

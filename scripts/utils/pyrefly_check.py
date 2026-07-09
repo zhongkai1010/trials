@@ -9,11 +9,11 @@ project-excludes 等）；根目录 ``pyrefly.toml`` 仅作 monorepo 声明，�
 
 示例::
 
-    python scripts/pyrefly_check.py
-    python scripts/pyrefly_check.py --report scripts/reports/pyrefly.txt
-    python scripts/pyrefly_check.py --quiet
-    python scripts/pyrefly_check.py --module trials-web-api
-    python scripts/pyrefly_check.py --errors-only
+    python scripts/utils/pyrefly_check.py
+    python scripts/utils/pyrefly_check.py --report scripts/reports/pyrefly.txt
+    python scripts/utils/pyrefly_check.py --quiet
+    python scripts/utils/pyrefly_check.py --module trials-web-api
+    python scripts/utils/pyrefly_check.py --errors-only
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_REPORT_DIR = ROOT / "scripts" / "reports"
 
 MODULES: tuple[tuple[str, str], ...] = (

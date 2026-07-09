@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 cd /d "%~dp0.."
 
-python scripts\pyrefly_check.py %*
+python scripts\utils\pyrefly_check.py %*
 set "ERR=%ERRORLEVEL%"
 
 echo.

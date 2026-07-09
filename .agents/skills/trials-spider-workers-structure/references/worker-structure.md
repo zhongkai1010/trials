@@ -168,7 +168,7 @@ Agent 或开发者修改 `run.py` 后，交付前必须完成：
 | 行密度 | 与 reference worker 同量级；异常膨胀（如 500+ 行且逻辑简单）多为「每行一空行」格式问题 |
 | 空行规范 | 模块/类/函数之间 **1 行**空行；**禁止**语句之间逐行插空行 |
 | 语法 | `python -m py_compile apps/<app>/workers/<dir>/run.py` |
-| 类型 | `python scripts/pyrefly_check.py --module trials-spider`（monorepo 根目录） |
+| 类型 | `python scripts/utils/pyrefly_check.py --module trials-spider`（monorepo 根目录） |
 
 写库步骤应捕获 `DatabaseError` 并 `return self.on_step_error(exc)`，与同 app 已有 worker 一致。
 

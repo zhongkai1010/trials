@@ -25,5 +25,5 @@
 
 - 修改规范时只改 `.agents/`。
 - 不手改 `.cursor/` 或 `.trae/` 下由本脚本生成的适配文件。
-- 生成适配层：`python scripts/sync_agent_adapters.py`。
-- 检查适配层是否过期：`python scripts/sync_agent_adapters.py --check`。
+- 生成适配层：`python scripts/utils/sync_agent_adapters.py`。
+- 检查适配层是否过期：`python scripts/utils/sync_agent_adapters.py --check`。

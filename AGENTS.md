@@ -42,7 +42,7 @@
 - 不执行破坏性 git 或文件系统命令。
 - 搜索优先使用 `rg`。
 - 优先使用仓库已有模式、工具函数和 Repository。
-- Python 改动须满足注释与类型注解规范（见 `.agents/rules/trials-python-style.md`）；完成后运行 `python scripts/pyrefly_check.py` 或对应子模块检查。
+- Python 改动须满足注释与类型注解规范（见 `.agents/rules/trials-python-style.md`）；完成后运行 `python scripts/utils/pyrefly_check.py` 或对应子模块检查。
 - 注释要简洁、有业务意义，避免重复解释代码字面含义。
 - 业务日志、业务注释、项目说明优先使用简体中文，并与周边代码风格保持一致。
 
@@ -106,7 +106,7 @@ npm run build
 
 完成修改后，运行与变更范围最匹配的最小验证：
 
-- Python 类型：`python scripts/pyrefly_check.py`（或 `--module <子项目>`）
+- Python 类型：`python scripts/utils/pyrefly_check.py`（或 `--module <子项目>`）
 - Python 语法：`python -m py_compile ...`
 - 后端行为：相关 `pytest`
 - 前端行为：`npm run lint` 或 `npm run build`

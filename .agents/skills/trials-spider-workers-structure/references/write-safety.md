@@ -70,7 +70,7 @@ def replace_statistic_rows(repo, stats, *, batch_size, logger) -> tuple[int, int
         if exc.cause is not None:
             logger.error("  写入失败原因: {}", exc.cause)
         if stats and exc.errors >= len(stats):
-            logger.error("  全部写入失败，常见原因：数据库表结构与 ORM 不一致，请执行 scripts/init_databases.py 同步")
+            logger.error("  全部写入失败，常见原因：数据库表结构与 ORM 不一致，请执行 scripts/init_databases.bat 同步")
         return exc.inserted, exc.errors
 
 

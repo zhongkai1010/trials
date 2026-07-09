@@ -74,8 +74,8 @@ MySQL MCP 服务建议使用环境变量：
 适配文件由脚本生成，不手动维护正文：
 
 ```bash
-python scripts/sync_agent_adapters.py
-python scripts/sync_agent_adapters.py --check
+python scripts/utils/sync_agent_adapters.py
+python scripts/utils/sync_agent_adapters.py --check
 ```
 
 修改规则或 Skill 时，只改 `.agents/`，再运行同步脚本更新工具入口。

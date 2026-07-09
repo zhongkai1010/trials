@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 cd /d "%~dp0.."
 
-python scripts\init_databases.py %*
+python scripts\utils\init_databases.py %*
 set "ERR=%ERRORLEVEL%"
 
 endlocal

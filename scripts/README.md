@@ -2,25 +2,54 @@
 
 各子项目的启动、运维、工具脚本集中在 `scripts/` 目录下。
 
-脚本会自动 `cd` 到对应子模块根目录，可在 monorepo 根目录直接调用。
+- **`scripts/` 根目录**：仅保留可直接双击或命令行执行的 `.bat` 入口。
+- **`scripts/utils/`**：根目录 bat 对应的 Python 实现，以及 Agent 适配层同步脚本。
+- **`scripts/<子项目>/`**：各子模块专属启动脚本；多数会自动 `cd` 到对应子模块根目录。
+
+可在 monorepo 根目录直接调用，例如 `scripts\dev_all.bat`。
 
 ---
 
 ## 目录概览
 
-| 目录                                         | 对应子模块          | 说明                     |
-| -------------------------------------------- | ------------------- | ------------------------ |
-| [trials-spider/](trials-spider/)             | trials-spider       | 各站点 Worker 启动脚本   |
-| [trials-web-api/](trials-web-api/)           | trials-web-api      | API 服务启动、表结构导出 |
-| [trials-web-admin/](trials-web-admin/)       | trials-web-admin    | 前端开发服务器启动       |
+| 目录 | 对应子模块 | 说明 |
+| --- | --- | --- |
+| [utils/](utils/) | — | 根目录 bat 的 Python 实现 |
+| [trials-spider/](trials-spider/) | trials-spider | 各站点 Worker 启动脚本 |
+| [trials-spider-runner/](trials-spider-runner/) | trials-spider-runner | 任务执行器启动 |
+| [trials-web-api/](trials-web-api/) | trials-web-api | API 服务启动、表结构导出 |
+| [trials-web-admin/](trials-web-admin/) | trials-web-admin | 前端开发服务器启动 |
 | [trials-cfdi-captcha/](trials-cfdi-captcha/) | trials-cfdi-captcha | Conda 环境、PyTorch 安装 |
-| [global-pythonw/](global-pythonw/)           | trials-spider       | pythonw 无窗口后台运行   |
+| [global-pythonw/](global-pythonw/) | trials-spider | pythonw 无窗口后台运行 |
 
-根目录 [ruff_format.bat](ruff_format.bat) 对全部 Python 子模块依次执行 `ruff format` 与 `ruff check --fix`。
+---
 
-根目录 [init_databases.py](init_databases.py) / [init_databases.bat](init_databases.bat) 交互式初始化与校验 `data/` 下全部 SQLite 库（按 `trials-spider` ORM 模型对齐表结构）。
+## 根目录 bat（monorepo 级工具）
 
-根目录 [pyrefly_check.bat](pyrefly_check.bat) 依次对 trials-spider、trials-web-api、trials-cfdi-captcha 执行 Pyrefly 检查（各子项目使用自己的 `pyproject.toml` 配置，而非根 `pyrefly.toml`）。可选参数与 `trials-spider/scripts/run_pyrefly_check.py` 一致，例如 `--report scripts/reports/pyrefly.txt`、`--quiet`；多模块时报告会写入 `pyrefly-<模块名>.txt`。
+| 脚本 | 说明 | Python 实现 |
+| --- | --- | --- |
+| [dev_all.bat](dev_all.bat) | 一次启动 API、前端、任务执行器（Windows Terminal 单窗口 3 标签） | [utils/dev_all.py](utils/dev_all.py) |
+| [init_databases.bat](init_databases.bat) | 交互式初始化与校验 `data/` 下全部 SQLite 库 | [utils/init_databases.py](utils/init_databases.py) |
+| [pyrefly_check.bat](pyrefly_check.bat) | 依次对 trials-spider、trials-web-api、trials-cfdi-captcha、trials-spider-runner 执行 Pyrefly 类型检查 | [utils/pyrefly_check.py](utils/pyrefly_check.py) |
+| [ruff_format.bat](ruff_format.bat) | 对全部 Python 子模块依次执行 `ruff format` 与 `ruff check --fix` | — |
+
+### utils/ 脚本说明
+
+| 脚本 | 说明 |
+| --- | --- |
+| [utils/dev_all.py](utils/dev_all.py) | 本地开发栈一键启动；优先 Windows Terminal，回退为 3 个 cmd 窗口 |
+| [utils/init_databases.py](utils/init_databases.py) | 按 trials-spider ORM 模型对齐 SQLite 表结构 |
+| [utils/pyrefly_check.py](utils/pyrefly_check.py) | 各子项目使用自己的 `pyproject.toml` 中 `[tool.pyrefly]` 配置；支持 `--module`、`--report scripts/reports/pyrefly.txt`、`--quiet` 等 |
+| [utils/sync_agent_adapters.py](utils/sync_agent_adapters.py) | 将 `.agents/` 规则同步到 `.cursor/`、`.trae/` 适配入口；`--check` 仅检查是否过期 |
+
+直接调用 Python（等效于 bat）：
+
+```bat
+python scripts\utils\dev_all.py
+python scripts\utils\init_databases.py
+python scripts\utils\pyrefly_check.py --module trials-web-api
+python scripts\utils\sync_agent_adapters.py --check
+```
 
 ---
 
@@ -116,14 +145,17 @@
 
 ---
 
-## trials-web-api / trials-web-admin
+## trials-web-api / trials-web-admin / trials-spider-runner
 
-| 脚本                                                | 说明                       |
-| --------------------------------------------------- | -------------------------- |
-| `trials-web-api/start.bat`                          | 启动 FastAPI 开发服务器    |
-| `trials-web-api/generate_table_design.bat`          | 导出数据库表结构设计 Excel |
-| `trials-web-admin/dev.bat`                          | 启动管理后台开发服务器     |
-| `trials-web-admin/prettier-format.bat`              | Prettier 代码格式化        |
+| 脚本 | 说明 |
+| --- | --- |
+| `trials-web-api/start.bat` | 启动 FastAPI 开发服务器 |
+| `trials-web-api/generate_table_design.bat` | 导出数据库表结构设计 Excel |
+| `trials-web-admin/dev.bat` | 启动管理后台开发服务器 |
+| `trials-web-admin/prettier-format.bat` | Prettier 代码格式化 |
+| `trials-spider-runner/start.bat` | 启动任务执行器 |
+
+本地联调可优先使用根目录 [dev_all.bat](dev_all.bat) 一次启动 API、前端与执行器。
 
 ---
 
@@ -161,17 +193,29 @@
 ## 使用示例
 
 ```bat
-REM 格式化全部代码
+REM 本地开发栈（API + 前端 + 执行器）
+scripts\dev_all.bat
+
+REM 类型检查
+scripts\pyrefly_check.bat
+scripts\pyrefly_check.bat --module trials-web-api
+
+REM 初始化 SQLite 数据库
+scripts\init_databases.bat
+
+REM 格式化全部 Python 代码
 scripts\ruff_format.bat
 
-REM 启动 API
+REM 单独启动各服务
 scripts\trials-web-api\start.bat
-
-REM 启动前端
 scripts\trials-web-admin\dev.bat
+scripts\trials-spider-runner\start.bat
 
 REM 运行 CDE 爬虫
 scripts\trials-spider\cde\run_cde.bat
+
+REM 同步 Agent 适配层（修改 .agents/ 后）
+python scripts\utils\sync_agent_adapters.py
 
 REM 创建 Conda 环境
 scripts\trials-cfdi-captcha\create-conda-env.bat

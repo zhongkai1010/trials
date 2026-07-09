@@ -252,9 +252,9 @@ class CnPureCleansingWorker(BaseWorker):
 完成 Python 修改后，在 monorepo 根目录执行：
 
 ```bash
-python scripts/pyrefly_check.py
+python scripts/utils/pyrefly_check.py
 # 或仅检查当前子项目
-python scripts/pyrefly_check.py --module trials-web-api
+python scripts/utils/pyrefly_check.py --module trials-web-api
 ```
 
 - 脚本默认 `--min-severity warn`，**warn 与 error 均需处理**（含 `unnecessary-type-conversion`、`untyped-import` 等）。

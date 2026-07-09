@@ -95,7 +95,7 @@ description: trials-spider Worker 开发规范。创建或修改 apps/*/workers/
 
 ```bash
 python -m py_compile apps/<app>/workers/<N>_<name>/run.py
-python ../scripts/pyrefly_check.py --module trials-spider
+python ../scripts/utils/pyrefly_check.py --module trials-spider
 ```
 
 4. 若改动涉及解析/写库逻辑，用最小样本跑通一次 worker 或相关单测。

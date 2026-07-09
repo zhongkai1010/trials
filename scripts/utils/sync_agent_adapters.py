@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 
-ROOT_DIR = Path(__file__).resolve().parents[1]
+ROOT_DIR = Path(__file__).resolve().parents[2]
 ADAPTER_TARGETS = {
     "cursor": ROOT_DIR / ".cursor" / "rules" / "agents.md",
     "trae": ROOT_DIR / ".trae" / "rules" / "agents.md",
@@ -50,8 +50,8 @@ def build_adapter_content(tool_name: str) -> str:
         "",
         "- 修改规范时只改 `.agents/`。",
         "- 不手改 `.cursor/` 或 `.trae/` 下由本脚本生成的适配文件。",
-        "- 生成适配层：`python scripts/sync_agent_adapters.py`。",
-        "- 检查适配层是否过期：`python scripts/sync_agent_adapters.py --check`。",
+        "- 生成适配层：`python scripts/utils/sync_agent_adapters.py`。",
+        "- 检查适配层是否过期：`python scripts/utils/sync_agent_adapters.py --check`。",
         "",
     ]
     return "\n".join(lines)
@@ -131,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Agent adapter files are out of date:")
         for path in stale_paths:
             print(f"- {path.relative_to(ROOT_DIR)}")
-        print("Run: python scripts/sync_agent_adapters.py")
+        print("Run: python scripts/utils/sync_agent_adapters.py")
         return 1
 
     message = "Agent adapter files are up to date." if args.check else "Agent adapter files synced."
