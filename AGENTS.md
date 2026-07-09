@@ -26,8 +26,12 @@
   - 修改 `app/database/repositories/**/*.py` 时读取 `.agents/rules/trials-web-api-repositories-style.md`。
   - 按需读取 API 设计、数据库设计、FastAPI 结构、Service 层、日志规范等技能。
 - 涉及 `trials-web-admin/**`：
-  - 按需读取表格页面、弹框组件、API 模型定义等技能。
+  - 新增或修改表格列、操作列、toolbar 按钮、行操作按钮时，读取 `.agents/skills/trials-web-admin-table-page-standard/references/table-columns-actions.md`。
+  - 新建或改造列表页骨架（ele-page/ele-card/ele-alert/搜索区）时，读取 `.agents/skills/trials-web-admin-table-page-standard/references/layout-and-search.md`。
+  - 新建或修改带保存/删除/提交行为的弹框组件时，读取 `.agents/skills/trials-web-admin-dialog-component-standard/SKILL.md`。
+  - 新增或修改 `src/api/**` 接口函数与模型时，读取 `.agents/skills/trials-web-admin-api-model-standard/SKILL.md`。
   - 使用 ele-admin / ele-admin-plus 组件时，可参考 `trials-web-template/**` 中的模板写法与组件示例。
+  - **注意**：现有代码可能不完全符合规范，改动时应以规范为准，而非盲目跟随周边代码。
 - 涉及 `trials-web-template/**`：
   - 默认作为前端模板参考目录；除非用户明确要求，不把模板项目中的示例代码直接改成业务代码。
 - 涉及 `trials-cfdi-captcha/**`：
