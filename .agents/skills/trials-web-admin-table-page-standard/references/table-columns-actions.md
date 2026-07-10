@@ -8,6 +8,11 @@
   :toolbar="{ theme: 'default' }"
   :sticky="false"
   :show-overflow-tooltip="true"
+  :loading-props="{
+    text: '正在玩命加载中~',
+    background: 'rgba(255, 255, 255, 0.6)',
+    type: 'circle'
+  }"
   ...
 />
 ```
@@ -16,6 +21,7 @@
 - 表头背景：`:toolbar="{ theme: 'default' }"`；极简页可 `plain`。
 - 铺满高度时 `:sticky="false"`；非铺满场景可按需 `true`。
 - 全量无分页时写 `:pagination="false"`。
+- 加载遮罩：统一配置 `:loading-props"`，新开发或调整表格时顺手加上。
 
 ## 工具栏与行操作职责
 
@@ -54,6 +60,7 @@
 - 行操作按钮和下拉项都带图标。
 - 操作列必须 `fixed: 'right'`。
 - 操作列内容必须左对齐，优先配置 `align: 'left'`；不要居中对齐，避免不同行按钮数量不一致时按钮起始位置错位。
+- 打开详情弹框的行操作按钮统一叫「查看」，不叫「详情」。
 
 ### 直出 vs 更多
 

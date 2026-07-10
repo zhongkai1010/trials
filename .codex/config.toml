@@ -27,6 +27,9 @@ command = "uvx"
 args = ["mcp-server-sqlite", "--db-path", "D:\\projects\\trials\\data\\trials-spider-institution.db"]
 startup_timeout_sec = 120
 
+[mcp_servers."mcp-sqlite-trials-spider-institution".tools.read_query]
+approval_mode = "approve"
+
 [mcp_servers."mcp-sqlite-trials-spider-drug"]
 command = "uvx"
 args = ["mcp-server-sqlite", "--db-path", "D:\\projects\\trials\\data\\trials-spider-drug.db"]

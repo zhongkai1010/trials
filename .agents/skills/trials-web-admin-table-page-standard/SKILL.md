@@ -38,6 +38,8 @@ description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 li
 6. `<template>` 用 `<!-- 搜索区 -->`、`<!-- 表格 -->`、`<!-- 弹窗 -->` 等注释标注功能区。
 7. 表格工具栏按钮和行操作按钮都带图标，操作列设置 `fixed: 'right'`，操作列内容统一左对齐，避免不同行按钮数量不一致时起始位置错位。
 8. 同性质列宽优先使用统一对照表，不随意新定义宽度。
+9. `ele-pro-table` 统一配置 `:loading-props` 加载遮罩样式。
+10. 打开详情弹框的行操作按钮统一叫「查看」，不叫「详情」。
 
 ## 自检清单
 
@@ -47,11 +49,12 @@ description: 规范基于 ele-admin-plus 的列表表格页面结构。参考 li
 - [ ] 单表页 `ele-alert` 在表格 `ele-card` 内、`ele-pro-table` 前；多选批量页展示已选条数。
 - [ ] 有搜索：`components/*-search.vue` 且使用 `SearchConditionPanel`。
 - [ ] 带表单的行操作弹窗：`components/` 独立组件 + `openModal` / `ele-modal`。
-- [ ] `ele-pro-table` 设置 `border`、`toolbar`、`show-overflow-tooltip`，无分页时设置 `:pagination="false"`。
+- [ ] `ele-pro-table` 设置 `border`、`toolbar`、`show-overflow-tooltip`、`loading-props`，无分页时设置 `:pagination="false"`。
 - [ ] selection + `v-model:selections` 时启用 `:rowClickChecked="true"`，且未重复绑定点行勾选。
 - [ ] 批量/全量/多条写库在 `#toolbar`；单行处置与辅助在 `#action`。
 - [ ] `#toolbar` 与 `#action` 按钮均带图标，操作列固定右侧且内容左对齐。
 - [ ] 行操作 `<= 3` 个且无需折叠时全部直出；超过 3 个或低频项归入 `more`。
+- [ ] 打开详情弹框的行操作按钮叫「查看」，不叫「详情」。
 - [ ] 同性质列宽与统一列宽对照表一致。
 - [ ] 搜索接口有 `keyword` 参数时，筛选面板首位为关键字输入框。
 - [ ] `<script setup>` 已按规范分区；`<template>` 已按区块注释。
